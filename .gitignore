@@ -1,0 +1,46 @@
+# Python & Virtual Environments
+backend/.venv/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node & Next.js
+frontend/node_modules/
+node_modules/
+frontend/.next/
+.next/
+out/
+dist/
+*.tsbuildinfo
+
+# Local Runtime Data, Point Clouds, Models & Exports
+backend/data/
+*.db
+*.sqlite
+*.sqlite3
+*.npz
+*.npy
+*.las
+*.laz
+*.pt
+*.pth
+*.onnx
+*.safetensors
+
+# Environment Files
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
