@@ -760,3 +760,536 @@ def test_revectorize_endpoint_fast():
         assert data["feature_count"] > 0
         assert isinstance(data["counts"], dict)
         assert sum(data["counts"].values()) == data["feature_count"]
+
+
+def test_dataset_creation_with_label_source():
+    with TestClient(app) as client:
+        projs = client.get("/api/projects").json()
+        pcs = client.get(f"/api/projects/{projs[0]['id']}/pointclouds").json()
+        pc = next((c for c in pcs if "Oakridge" in c["name"]), pcs[0])
+
+        sums = client.get("/api/datasets/pointcloud-label-summary")
+        assert sums.status_code == 200
+        items = sums.json()
+        assert any(row["point_cloud_id"] == pc["id"] for row in items)
+
+        res = client.post(
+            "/api/datasets",
+            json={
+                "name": "Test Custom Surveyor Split",
+                "description": "Unit test label_source resolution",
+                "point_cloud_ids": [pc["id"]],
+                "train_ratio": 0.7,
+                "val_ratio": 0.15,
+                "test_ratio": 0.15,
+                "label_source": "lead-surveyor",
+            },
+        )
+        assert res.status_code == 200
+        ds = res.json()
+        assert ds["total_points"] == pc["point_count"]
+        assert ds["source_type"] == "custom:lead-surveyor"
+        assert sum(ds["class_distribution"].values()) == pc["point_count"]
+        client.delete(f"/api/datasets/{ds['id']}")
+
+
+def test_transfer_learning_and_custom_augmentation(tmp_path: Path):
+    from app.ml.datasets.pointcloud_dataset import LabeledPointCloudDataset, PointCloudSample
+    from app.ml.training.trainer import PointCloudTrainer, TrainingConfig
+    from app.services.synthetic_lidar import generate_civil_corridor
+
+    scan = generate_civil_corridor(num_points=6000, seed=19)
+    sample = PointCloudSample(
+        positions=scan["positions"],
+        rgb=scan["rgb"],
+        intensity=scan["intensity"],
+        labels=scan["labels"],
+    )
+
+    aug_cfg = {
+        "enabled": True,
+        "rotate_z": True,
+        "rot_deg": 90.0,
+        "scale_range": 0.15,
+        "flip_xy": True,
+        "jitter_sigma": 0.025,
+        "point_dropout": 0.25,
+        "color_jitter": 0.20,
+        "intensity_jitter": 0.15,
+        "z_shift_sigma": 0.08,
+    }
+    ds = LabeledPointCloudDataset(
+        [sample], num_points=512, samples_per_epoch=4, augment=True, aug_config=aug_cfg, seed=7
+    )
+    xyz, feats, lbl = ds[0]
+    assert xyz.shape == (512, 3)
+    assert feats.shape == (512, 7)
+    assert lbl.shape == (512,)
+
+    base_ckpt = tmp_path / "base_voxel.pt"
+    base_trainer = PointCloudTrainer(
+        TrainingConfig(
+            architecture="voxel_unet",
+            epochs=1,
+            batch_size=2,
+            num_points=512,
+            train_samples_per_epoch=4,
+            val_samples_per_epoch=2,
+            augmentation=True,
+            aug_config=aug_cfg,
+        ),
+        base_ckpt,
+    )
+    base_trainer.fit([sample])
+    assert base_ckpt.exists()
+
+    tl_logs: list[str] = []
+    tl_ckpt = tmp_path / "finetuned_voxel.pt"
+    tl_trainer = PointCloudTrainer(
+        TrainingConfig(
+            architecture="voxel_unet",
+            epochs=2,
+            batch_size=2,
+            num_points=512,
+            train_samples_per_epoch=4,
+            val_samples_per_epoch=2,
+            augmentation=True,
+            aug_config=aug_cfg,
+            base_checkpoint_path=str(base_ckpt),
+            freeze_backbone=False,
+            freeze_epochs=1,
+            backbone_lr_mult=0.2,
+        ),
+        tl_ckpt,
+        on_log=tl_logs.append,
+    )
+    metrics = tl_trainer.fit([sample])
+    assert tl_ckpt.exists()
+    assert len(metrics["epoch_history"]) == 2
+    assert any("Transfer learning: loaded" in msg for msg in tl_logs)
+    assert any("Unfroze backbone layers at epoch 2" in msg for msg in tl_logs)
+
+
+def test_unsupervised_clustering_sensitivity_endpoint():
+    import json
+    import struct
+
+    with TestClient(app) as client:
+        projs = client.get("/api/projects").json()
+        pcs = client.get(f"/api/projects/{projs[0]['id']}/pointclouds").json()
+        pc = next((c for c in pcs if "Oakridge" in c["name"]), pcs[0])
+        pc_id = pc["id"]
+
+        r_coarse = client.post(
+            f"/api/pointclouds/{pc_id}/cluster",
+            json={"algorithm": "dbscan", "sensitivity": 0.2, "exclude_ground": True, "min_cluster_size": 15},
+        )
+        assert r_coarse.status_code == 200
+        magic, ver, n_pts, jlen = struct.unpack("<4I", r_coarse.content[:16])
+        assert magic == 0x53434C55 and ver == 1 and n_pts == pc["point_count"]
+        meta_coarse = json.loads(r_coarse.content[16 : 16 + jlen].decode("utf-8"))
+        c_arr = np.frombuffer(r_coarse.content[16 + jlen :], dtype="<u2")
+        assert c_arr.shape == (pc["point_count"],)
+        assert meta_coarse["cluster_count"] > 0
+
+        r_fine = client.post(
+            f"/api/pointclouds/{pc_id}/cluster",
+            json={"algorithm": "dbscan", "sensitivity": 0.85, "exclude_ground": True, "min_cluster_size": 15},
+        )
+        assert r_fine.status_code == 200
+        jlen_f = struct.unpack("<4I", r_fine.content[:16])[3]
+        meta_fine = json.loads(r_fine.content[16 : 16 + jlen_f].decode("utf-8"))
+        assert meta_fine["eps_m"] < meta_coarse["eps_m"]
+
+        r_km = client.post(
+            f"/api/pointclouds/{pc_id}/cluster",
+            json={"algorithm": "kmeans", "sensitivity": 0.4, "exclude_ground": False},
+        )
+        assert r_km.status_code == 200
+        jlen_k = struct.unpack("<4I", r_km.content[:16])[3]
+        meta_km = json.loads(r_km.content[16 : 16 + jlen_k].decode("utf-8"))
+        assert meta_km["algorithm"] == "kmeans"
+        assert meta_km["cluster_count"] == meta_km["k_clusters"]
+
+
+def test_system_info_and_wandb_settings_endpoints():
+    with TestClient(app) as client:
+        info_res = client.get("/api/info")
+        assert info_res.status_code == 200
+        info = info_res.json()
+        assert info["app_version"] == "1.3.0"
+        assert "git" in info and "commit" in info["git"]
+        assert "hardware" in info and "python_version" in info["hardware"]
+        assert "packages" in info and info["packages"]["wandb"] is not None
+        assert info["wandb"]["installed"] is True
+
+        health_res = client.get("/api/health")
+        assert health_res.status_code == 200
+        assert health_res.json()["app_version"] == "1.3.0"
+
+        orig = client.get("/api/settings/wandb").json()
+        try:
+            upd = client.put(
+                "/api/settings/wandb",
+                json={"project": "survai-test-proj", "entity": "test-team", "mode": "offline", "api_key": "wandb_v1_secret9876"},
+            )
+            assert upd.status_code == 200
+            st = upd.json()
+            assert st["project"] == "survai-test-proj"
+            assert st["entity"] == "test-team"
+            assert st["mode"] == "offline"
+            assert st["has_api_key"] is True
+            assert st["api_key_masked"].endswith("9876")
+            assert "secret" not in st["api_key_masked"]
+        finally:
+            client.put(
+                "/api/settings/wandb",
+                json={
+                    "clear_api_key": True,
+                    "project": orig.get("project") or "survai-lidar",
+                    "entity": orig.get("entity") or "",
+                    "mode": orig.get("mode") or "online",
+                },
+            )
+
+
+def test_wandb_offline_experiment_tracking():
+    from pathlib import Path
+    from app.services.wandb_tracker import WandbRunLogger
+
+    logs: list[str] = []
+    logger = WandbRunLogger(
+        project="survai-unit-test",
+        run_name="offline-smoke",
+        tags=["pytest", "offline"],
+        mode="offline",
+        config={"architecture": "voxel_unet", "epochs": 1},
+        on_log=logs.append,
+    )
+    assert logger.effective_mode == "offline"
+    assert logger.run_id is not None
+    logger.log_epoch(
+        {
+            "epoch": 1,
+            "train_loss": 0.42,
+            "val_loss": 0.38,
+            "val_acc": 0.89,
+            "val_miou": 0.71,
+            "lr": 0.002,
+            "duration_sec": 0.5,
+            "per_class_iou": {"Road Surface": 0.91, "Curb": 0.64},
+        }
+    )
+    logger.log_summary({"best/miou": 0.71})
+    run_dir = logger.run_dir
+    logger.finish()
+    assert run_dir is not None and Path(run_dir).exists()
+
+
+def test_fullres_binary_roi_endpoint(tmp_path: Path):
+    import struct
+
+    laz_file = tmp_path / "dense_crack_scan.laz"
+    header = laspy.LasHeader(point_format=7, version="1.4")
+    header.offsets = np.array([1000.0, 2000.0, 100.0], dtype=np.float64)
+    header.scales = np.array([0.001, 0.001, 0.001], dtype=np.float64)
+
+    n = 12000
+    rng = np.random.default_rng(77)
+    las = laspy.LasData(header)
+    # Sorted along X to exercise binary-search chunk seeking
+    xs = np.sort(rng.uniform(980.0, 1020.0, n))
+    las.x = xs
+    las.y = rng.uniform(1980.0, 2020.0, n)
+    las.z = rng.uniform(100.0, 106.0, n)
+    las.intensity = np.full(n, 30000, dtype=np.uint16)
+    las.red = np.full(n, 45000, dtype=np.uint16)
+    las.green = np.full(n, 45000, dtype=np.uint16)
+    las.blue = np.full(n, 45000, dtype=np.uint16)
+    las.classification = np.full(n, 2, dtype=np.uint8)
+    las.write(str(laz_file), laz_backend=laspy.LazBackend.Lazrs)
+
+    with TestClient(app) as client:
+        projs = client.get("/api/projects").json()
+        proj_id = projs[0]["id"]
+        imp = client.post(
+            f"/api/projects/{proj_id}/pointclouds/import-local",
+            json={
+                "file_path": str(laz_file),
+                "name": "Test ROI Decimated",
+                "source_unit": "m",
+                "max_points": 50000,
+            },
+        )
+        assert imp.status_code == 200
+        pc = imp.json()
+        pc_id = pc["id"]
+
+        # Query a [-5..5, -5..5, -2..8] local Limit Box at full native density
+        r_roi = client.post(
+            f"/api/pointclouds/{pc_id}/binary-roi",
+            json={"bounds_min": [-5.0, -5.0, -2.0], "bounds_max": [5.0, 5.0, 8.0], "max_points": 200000},
+        )
+        assert r_roi.status_code == 200
+        assert r_roi.headers.get("X-Detail-Full-Density") == "1"
+        magic, ver, cnt, _, _, _ = struct.unpack("<IIIIff", r_roi.content[:24])
+        assert magic == 0x53555256 and ver == 1
+        assert 200 < cnt < n
+        pos = np.frombuffer(r_roi.content[24 : 24 + cnt * 12], dtype="<f4").reshape(cnt, 3)
+        assert pos[:, 0].min() >= -5.01 and pos[:, 0].max() <= 5.01
+        assert pos[:, 1].min() >= -5.01 and pos[:, 1].max() <= 5.01
+
+        from app.core.database import SessionLocal
+        from app.models.entities import PointCloud
+
+        with SessionLocal() as db:
+            row = db.query(PointCloud).filter(PointCloud.id == pc_id).first()
+            if row:
+                db.delete(row)
+            db.commit()
+
+
+def test_interpolate_roi_superres_and_methods(tmp_path: Path):
+    import struct
+
+    laz_file = tmp_path / "crack_patch_superres.laz"
+    header = laspy.LasHeader(point_format=7, version="1.4")
+    header.offsets = np.array([500.0, 500.0, 20.0], dtype=np.float64)
+    header.scales = np.array([0.001, 0.001, 0.001], dtype=np.float64)
+
+    # Create a 4m x 4m pavement grid (~0.08m spacing) with a crisp 3cm crack trough at x in [500.0, 500.08]
+    gx, gy = np.meshgrid(np.linspace(498.0, 502.0, 50), np.linspace(498.0, 502.0, 50))
+    xs = gx.ravel()
+    ys = gy.ravel()
+    zs = np.full_like(xs, 20.0) + 0.015 * (xs - 500.0)
+    crack_mask = (xs >= 500.0) & (xs <= 500.09)
+    zs[crack_mask] -= 0.03
+
+    n = int(xs.shape[0])
+    las = laspy.LasData(header)
+    las.x = xs
+    las.y = ys
+    las.z = zs
+    las.intensity = np.where(crack_mask, 12000, 42000).astype(np.uint16)
+    las.red = np.where(crack_mask, 15000, 46000).astype(np.uint16)
+    las.green = np.where(crack_mask, 15000, 46000).astype(np.uint16)
+    las.blue = np.where(crack_mask, 16000, 48000).astype(np.uint16)
+    las.classification = np.full(n, 2, dtype=np.uint8)
+    las.write(str(laz_file), laz_backend=laspy.LazBackend.Lazrs)
+
+    with TestClient(app) as client:
+        projs = client.get("/api/projects").json()
+        proj_id = projs[0]["id"]
+        imp = client.post(
+            f"/api/projects/{proj_id}/pointclouds/import-local",
+            json={
+                "file_path": str(laz_file),
+                "name": "Crack SuperRes Patch",
+                "source_unit": "m",
+                "max_points": 50000,
+            },
+        )
+        assert imp.status_code == 200
+        pc_id = imp.json()["id"]
+
+        # Extract binary offsets: pos (N*12), rgb (N*3), intensity (N*4), cls (N*1), conf (N*4)
+        def _parse_conf(content: bytes):
+            magic, ver, cnt, _, _, _ = struct.unpack("<IIIIff", content[:24])
+            assert magic == 0x53555256 and ver == 1
+            off_conf = 24 + cnt * 12 + cnt * 3 + cnt * 4 + cnt
+            conf = np.frombuffer(content[off_conf : off_conf + cnt * 4], dtype="<f4")
+            return cnt, conf
+
+        r_sr = client.post(
+            f"/api/pointclouds/{pc_id}/interpolate-roi",
+            json={
+                "bounds_min": [-2.5, -2.5, -2.0],
+                "bounds_max": [2.5, 2.5, 2.0],
+                "method": "superres",
+                "factor": 4,
+                "max_gap_m": 0.5,
+                "edge_preserve": 0.8,
+            },
+        )
+        assert r_sr.status_code == 200
+        assert r_sr.headers.get("X-Interp-Method") == "superres"
+        orig_cnt = int(r_sr.headers["X-Interp-Original-Count"])
+        synth_cnt = int(r_sr.headers["X-Interp-Synthesized-Count"])
+        total_cnt = int(r_sr.headers["X-Interp-Total-Count"])
+        sp_before = float(r_sr.headers["X-Interp-Spacing-Before-Mm"])
+        sp_after = float(r_sr.headers["X-Interp-Spacing-After-Mm"])
+        assert orig_cnt > 100 and synth_cnt > 0
+        assert total_cnt == orig_cnt + synth_cnt
+        assert sp_after <= sp_before
+
+        cnt, conf = _parse_conf(r_sr.content)
+        assert cnt == total_cnt
+        assert np.allclose(conf[:orig_cnt], 1.0)
+        assert float(conf[orig_cnt:].min()) > 0.20
+        assert float(conf[orig_cnt:].max()) < 0.99
+
+        for meth in ("mls", "barycentric", "idw"):
+            r_m = client.post(
+                f"/api/pointclouds/{pc_id}/interpolate-roi",
+                json={
+                    "bounds_min": [-2.5, -2.5, -2.0],
+                    "bounds_max": [2.5, 2.5, 2.0],
+                    "method": meth,
+                    "factor": 4,
+                    "max_gap_m": 0.5,
+                },
+            )
+            assert r_m.status_code == 200
+            assert r_m.headers.get("X-Interp-Method") == meth
+            assert int(r_m.headers["X-Interp-Synthesized-Count"]) > 0
+            mc, _ = _parse_conf(r_m.content)
+            assert mc > orig_cnt
+
+        r_bad = client.post(
+            f"/api/pointclouds/{pc_id}/interpolate-roi",
+            json={
+                "bounds_min": [-2.5, -2.5, -2.0],
+                "bounds_max": [2.5, 2.5, 2.0],
+                "method": "invalid_method",
+            },
+        )
+        assert r_bad.status_code == 400
+
+        from app.core.database import SessionLocal
+        from app.models.entities import PointCloud
+
+        with SessionLocal() as db:
+            row = db.query(PointCloud).filter(PointCloud.id == pc_id).first()
+            if row:
+                db.delete(row)
+            db.commit()
+
+
+def test_magic_apply_erase_and_ground_infill():
+    import struct
+
+    with TestClient(app) as client:
+        projs = client.get("/api/projects").json()
+        proj_id = projs[0]["id"]
+        gen = client.post(
+            f"/api/projects/{proj_id}/pointclouds/generate-sample",
+            json={"name": "Magic Erase Test Tile", "num_points": 10000, "seed": 99},
+        )
+        assert gen.status_code == 200
+        pc = gen.json()
+        pc_id = pc["id"]
+        orig_cnt = int(pc["point_count"])
+
+        # Paint a few points first so a PointLabelLayer exists and gets synchronized
+        lbl_res = client.put(
+            f"/api/pointclouds/{pc_id}/labels/delta",
+            json={"annotator_id": "lead-surveyor", "indices": [0, 1, 100, 101], "labels": [3, 3, 2, 2]},
+        )
+        assert lbl_res.status_code == 200
+
+        erase_indices = list(range(10, 60))  # 50 points erased
+        infill_pos = [[float(i) * 0.1, float(i) * 0.1, 0.5] for i in range(20)]
+        infill_rgb = [[110, 115, 120] for _ in range(20)]
+        infill_int = [0.42 for _ in range(20)]
+        infill_lbl = [2 for _ in range(20)]
+
+        res = client.post(
+            f"/api/pointclouds/{pc_id}/magic-apply",
+            json={
+                "erase_indices": erase_indices,
+                "infill_positions": infill_pos,
+                "infill_rgb": infill_rgb,
+                "infill_intensity": infill_int,
+                "infill_labels": infill_lbl,
+            },
+        )
+        assert res.status_code == 200
+        updated = res.json()
+        expected_cnt = orig_cnt - 50 + 20
+        assert updated["point_count"] == expected_cnt
+
+        bin_res = client.get(f"/api/pointclouds/{pc_id}/binary?annotator_id=lead-surveyor")
+        assert bin_res.status_code == 200
+        magic, ver, cnt, _, _, _ = struct.unpack("<IIIIff", bin_res.content[:24])
+        assert magic == 0x53555256 and ver == 1
+        assert cnt == expected_cnt
+
+        from app.core.database import SessionLocal
+        from app.models.entities import PointCloud, PointLabelLayer
+        from app.services.pointcloud_io import load_label_array
+
+        with SessionLocal() as db:
+            layers = db.query(PointLabelLayer).filter(PointLabelLayer.point_cloud_id == pc_id).all()
+            assert len(layers) >= 1
+            for lyr in layers:
+                arr = load_label_array(Path(lyr.labels_path), expected_cnt)
+                assert int(arr.shape[0]) == expected_cnt
+                assert np.all(arr[-20:] == 2)
+            row = db.query(PointCloud).filter(PointCloud.id == pc_id).first()
+            if row:
+                db.delete(row)
+            db.commit()
+
+
+def test_custom_classes_crud_and_labeling():
+    import struct
+
+    with TestClient(app) as client:
+        r_list = client.get("/api/classes")
+        assert r_list.status_code == 200
+        builtin = r_list.json()
+        assert len(builtin) >= 11
+
+        r_create = client.post(
+            "/api/classes",
+            json={"name": "Crosswalk Stripe", "hex_color": "#38bdf8"},
+        )
+        assert r_create.status_code == 200
+        created = r_create.json()
+        custom_id = created["id"]
+        assert 11 <= custom_id < 32
+        assert created["is_custom"] is True
+        assert created["cad_layer"].startswith("V-CUST-")
+
+        projs = client.get("/api/projects").json()
+        proj_id = projs[0]["id"]
+        gen = client.post(
+            f"/api/projects/{proj_id}/pointclouds/generate-sample",
+            json={"name": "Custom Class Tile", "num_points": 10000, "seed": 123},
+        )
+        assert gen.status_code == 200
+        pc_id = gen.json()["id"]
+
+        r_lbl = client.put(
+            f"/api/pointclouds/{pc_id}/labels/delta",
+            json={
+                "annotator_id": "lead-surveyor",
+                "indices": [0, 1, 2, 3, 4],
+                "labels": [custom_id] * 5,
+            },
+        )
+        assert r_lbl.status_code == 200
+
+        bin_res = client.get(f"/api/pointclouds/{pc_id}/binary?annotator_id=lead-surveyor")
+        assert bin_res.status_code == 200
+        _, _, cnt, _, _, _ = struct.unpack("<IIIIff", bin_res.content[:24])
+        off_cls = 24 + cnt * 12 + cnt * 3 + cnt * 4
+        cls_arr = np.frombuffer(bin_res.content[off_cls : off_cls + cnt], dtype=np.uint8)
+        assert np.all(cls_arr[:5] == custom_id)
+
+        # Cannot delete built-in ASPRS class
+        r_del_bad = client.delete("/api/classes/3")
+        assert r_del_bad.status_code == 400
+
+        # Delete custom class
+        r_del = client.delete(f"/api/classes/{custom_id}")
+        assert r_del.status_code == 200
+
+        from app.core.database import SessionLocal
+        from app.models.entities import PointCloud
+
+        with SessionLocal() as db:
+            row = db.query(PointCloud).filter(PointCloud.id == pc_id).first()
+            if row:
+                db.delete(row)
+            db.commit()

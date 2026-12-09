@@ -9,20 +9,11 @@ from app.ml.architectures.pointnet2 import PointNet2SemanticSeg
 from app.ml.architectures.voxel_unet import VoxelUNet3D
 
 
-def build_model(
-    architecture: str,
-    num_classes: int = NUM_CLASSES,
-    in_channels: int = 7,
-    **kwargs: Any,
-) -> nn.Module:
+def build_model(architecture: str, num_classes: int = NUM_CLASSES, in_channels: int = 7, **kwargs: Any) -> nn.Module:
     """Instantiate a point cloud segmentation model by architecture key."""
     arch = architecture.lower().strip()
     if arch == "pointnet2":
-        return PointNet2SemanticSeg(
-            num_classes=num_classes,
-            in_channels=in_channels,
-            width_mult=float(kwargs.get("width_mult", 1.0)),
-        )
+        return PointNet2SemanticSeg(num_classes=num_classes, in_channels=in_channels, width_mult=float(kwargs.get("width_mult", 1.0)))
     if arch in ("voxel_unet", "sparse_unet"):
         return VoxelUNet3D(
             num_classes=num_classes,

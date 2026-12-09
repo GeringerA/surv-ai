@@ -2,9 +2,10 @@
 
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from app.api.routes._helpers import get_or_404
 from app.core.database import get_db
 from app.models.entities import Project
 from app.schemas.api import ProjectCreate, ProjectOut
@@ -28,17 +29,12 @@ def create_project(payload: ProjectCreate, db: Session = Depends(get_db)):
 
 @router.get("/{project_id}", response_model=ProjectOut)
 def get_project(project_id: str, db: Session = Depends(get_db)):
-    proj = db.query(Project).filter(Project.id == project_id).first()
-    if not proj:
-        raise HTTPException(status_code=404, detail="Project not found")
-    return proj
+    return get_or_404(db, Project, project_id)
 
 
 @router.delete("/{project_id}")
 def delete_project(project_id: str, db: Session = Depends(get_db)):
-    proj = db.query(Project).filter(Project.id == project_id).first()
-    if not proj:
-        raise HTTPException(status_code=404, detail="Project not found")
+    proj = get_or_404(db, Project, project_id)
     db.delete(proj)
     db.commit()
     return {"deleted": project_id}

@@ -1,0 +1,12 @@
+{
+  "latest_id": "VmlldzoxODQyNDE1Ng==",
+  "reports": [
+    {
+      "id": "VmlldzoxODQyNDE1Ng==",
+      "date": "2026-12-08",
+      "title": "Gen-8 Status — Mobile LiDAR to 3D Curbs & ALTA/NSPS Linework",
+      "url": "https://forge.coreweave.com/wandb/geringeradam/surv-ai/reports/SurvAI-From-Raw-Mobile-LiDAR-to-Survey-Grade-3D-Curbs-ALTA-NSPS-Linework-Gen-8-Status---VmlldzoxODQyNDE1Ng==",
+      "summary": "119/122 Gen-8 trials complete; peak 0.8090 4-Line F1@15cm / 0.8036 3-Line F1@15cm (g8-bayes-110)."
+    }
+  ]
+}

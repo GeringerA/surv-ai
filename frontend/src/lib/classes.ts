@@ -1,3 +1,5 @@
+export const MAX_CLASSES = 32;
+
 export interface ClassDefinition {
   id: number;
   name: string;
@@ -5,14 +7,20 @@ export interface ClassDefinition {
   hexColor: string;
   rgbFloat: [number, number, number];
   cadLayer: string;
+  isCustom?: boolean;
 }
 
-function hexToRgbFloat(hex: string): [number, number, number] {
+export function hexToRgbFloat(hex: string): [number, number, number] {
   const clean = hex.replace("#", "");
+  if (clean.length !== 6) return [0.96, 0.45, 0.09];
   const r = parseInt(clean.slice(0, 2), 16) / 255;
   const g = parseInt(clean.slice(2, 4), 16) / 255;
   const b = parseInt(clean.slice(4, 6), 16) / 255;
-  return [r, g, b];
+  return [
+    Number.isFinite(r) ? r : 0.96,
+    Number.isFinite(g) ? g : 0.45,
+    Number.isFinite(b) ? b : 0.09,
+  ];
 }
 
 export const CLASS_DEFINITIONS: ClassDefinition[] = [
@@ -32,3 +40,10 @@ export const CLASS_DEFINITIONS: ClassDefinition[] = [
 export const CLASS_BY_ID: Record<number, ClassDefinition> = Object.fromEntries(
   CLASS_DEFINITIONS.map((c) => [c.id, c])
 );
+
+export function findClassDef(
+  classes: ClassDefinition[],
+  id: number
+): ClassDefinition | undefined {
+  return classes.find((c) => c.id === id) || CLASS_BY_ID[id];
+}

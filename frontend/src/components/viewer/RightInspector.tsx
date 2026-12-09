@@ -1,47 +1,50 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import {
-  Activity,
-  CheckCircle2,
-  Cpu,
-  Crosshair,
-  Download,
-  ExternalLink,
-  GitCompare,
-  Layers,
-  Loader2,
-  Play,
-  RefreshCw,
-  RotateCcw,
-  Sparkles,
-  Trash2,
-  Users,
-} from "lucide-react";
+import { Activity, Check, Cpu, Download, Eye, EyeOff, FolderSync, Layers, Loader2, Play, RefreshCw, RotateCcw, Sparkles, Trash2, Users } from "lucide-react";
+import { useShallow } from "zustand/react/shallow";
 
-import { api, HFCatalogItem, TrainedModelDTO, WS_BASE } from "@/lib/api";
-import { CLASS_BY_ID, CLASS_DEFINITIONS } from "@/lib/classes";
-import { focusOnGeometry, openProfileForGeometry } from "@/lib/geometryUtils";
-import { Vec3 } from "@/lib/spatial";
-import {
-  fitGradeStyle,
-  formatCoord,
-  formatError,
-  formatLength,
-  fromMeters,
-  toMeters,
-  UNIT_META,
-} from "@/lib/units";
+import { PanelSection, PillGroup, SliderRow, SmallBtn, StatRow } from "@/components/ui/Mini";
+import { api, HFCatalogItem, shouldUseStaticDemoOnly, TrainedModelDTO, WS_BASE } from "@/lib/api";
+import { findClassDef } from "@/lib/classes";
+import { exportGeometriesDxfClient, exportGeometriesGeojsonClient } from "@/lib/demoLoader";
+import { openProfileForGeometry } from "@/lib/geometryUtils";
+import { fitGradeStyle, formatError, METERS_PER_UNIT, UNIT_META } from "@/lib/units";
 import { cn, formatNumber } from "@/lib/utils";
+import { useDemoCadStore } from "@/stores/demoCadStore";
 import { useLabelStore } from "@/stores/labelStore";
 import { useViewerStore } from "@/stores/viewerStore";
 
-type TabId = "inference" | "features" | "consensus";
+const INSPECTOR_FEATURE_COLORS: Record<string, string> = {
+  top_of_curb: "#10b981",
+  back_of_curb: "#d946ef",
+  curb_flowline: "#38bdf8",
+  edge_of_pavement: "#f59e0b",
+  road_centerline: "#facc15",
+  sidewalk_edge: "#a78bfa",
+  sidewalk_back: "#c4b5fd",
+  driveway: "#fb923c",
+  contour_major: "#ef4444",
+  contour_minor: "#94a3b8",
+  tree_canopy: "#4ade80",
+  building_footprint: "#e2e8f0",
+  building_roofline: "#38bdf8",
+};
+
+type TabId = "inference" | "features" | "cluster" | "consensus";
+
+const CAD_CATS: { id: number | "all"; label: string }[] = [
+  { id: "all", label: "All" }, { id: 3, label: "Curb" }, { id: 8, label: "Wire" },
+  { id: 7, label: "Pole" }, { id: 5, label: "Bldg" }, { id: 9, label: "Sign" }, { id: 10, label: "Veh" },
+];
+const EXPORTS: { kind: "dxf" | "geojson" | "las" | "hitl-corrections"; label: string }[] = [
+  { kind: "dxf", label: "DXF R2018" }, { kind: "geojson", label: "GeoJSON" }, { kind: "las", label: "LAS 1.4" }, { kind: "hitl-corrections", label: "HITL JSON" },
+];
 
 export function RightInspector() {
   const [tab, setTab] = useState<TabId>("inference");
   const [models, setModels] = useState<TrainedModelDTO[]>([]);
-  const [selectedModelId, setSelectedModelId] = useState<string>("active");
+  const [selectedModelId, setSelectedModelId] = useState("active");
   const [runtime, setRuntime] = useState<"auto" | "onnx" | "pytorch">("auto");
   const [runVectorization, setRunVectorization] = useState(true);
   const [hfCatalog, setHfCatalog] = useState<HFCatalogItem[]>([]);
@@ -49,1171 +52,525 @@ export function RightInspector() {
   const [hfLoading, setHfLoading] = useState(false);
   const [hfError, setHfError] = useState<string | null>(null);
   const [revectorizing, setRevectorizing] = useState(false);
+  const [gen8Busy, setGen8Busy] = useState(false);
+  const d = useDemoCadStore(useShallow((s) => ({ demoMode: s.demoMode, coordinateFrame: s.coordinateFrame })));
 
-  const activePointCloud = useViewerStore((s) => s.activePointCloud);
-  const inference = useViewerStore((s) => s.inference);
-  const setInferenceState = useViewerStore((s) => s.setInferenceState);
-  const reloadPointCloudBinary = useViewerStore((s) => s.reloadPointCloudBinary);
-  const setColorMode = useViewerStore((s) => s.setColorMode);
-  const showAiGhost = useViewerStore((s) => s.showAiGhost);
-  const setShowAiGhost = useViewerStore((s) => s.setShowAiGhost);
-  const cadCategoryFilter = useViewerStore((s) => s.cadCategoryFilter);
-  const setCadCategoryFilter = useViewerStore((s) => s.setCadCategoryFilter);
-  const isolateSelectedCad = useViewerStore((s) => s.isolateSelectedCad);
-  const setIsolateSelectedCad = useViewerStore((s) => s.setIsolateSelectedCad);
-  const displayUnit = useViewerStore((s) => s.displayUnit);
+  const [clustAlg, setClustAlg] = useState<"dbscan" | "kmeans">("dbscan");
+  const [clustSensitivity, setClustSensitivity] = useState(0.5);
+  const [clustZWeight, setClustZWeight] = useState(1.5);
+  const [clustColorWeight, setClustColorWeight] = useState(0.35);
+  const [clustIntensityWeight, setClustIntensityWeight] = useState(0.3);
+  const [clustExcludeGround, setClustExcludeGround] = useState(true);
+  const [clustMinPts, setClustMinPts] = useState(25);
+  const [clustUseLimitBox, setClustUseLimitBox] = useState(true);
+  const [clustAssignClass, setClustAssignClass] = useState(7);
+  const [clustAssignMsg, setClustAssignMsg] = useState<string | null>(null);
 
-  const geometries = useLabelStore((s) => s.geometries);
-  const selectedGeometryId = useLabelStore((s) => s.selectedGeometryId);
-  const selectedVertexIndex = useLabelStore((s) => s.selectedVertexIndex);
-  const selectGeometry = useLabelStore((s) => s.selectGeometry);
-  const setSelectedVertexIndex = useLabelStore((s) => s.setSelectedVertexIndex);
-  const deleteGeometry = useLabelStore((s) => s.deleteGeometry);
-  const updateGeometry = useLabelStore((s) => s.updateGeometry);
-  const moveGeometryVertexLocal = useLabelStore((s) => s.moveGeometryVertexLocal);
-  const moveGeometryObbLocal = useLabelStore((s) => s.moveGeometryObbLocal);
-  const commitGeometryEdit = useLabelStore((s) => s.commitGeometryEdit);
-  const deleteGeometryVertex = useLabelStore((s) => s.deleteGeometryVertex);
-  const approveGeometry = useLabelStore((s) => s.approveGeometry);
-  const revertGeometry = useLabelStore((s) => s.revertGeometry);
-  const loadGeometries = useLabelStore((s) => s.loadGeometries);
-  const evaluateAllFits = useLabelStore((s) => s.evaluateAllFits);
-  const evaluatingFits = useLabelStore((s) => s.evaluatingFits);
-  const hitlSummary = useLabelStore((s) => s.hitlSummary);
-  const loadHitlSummary = useLabelStore((s) => s.loadHitlSummary);
-  const syncCadToLabels = useLabelStore((s) => s.syncCadToLabels);
-  const syncingLabels = useLabelStore((s) => s.syncingLabels);
-  const lastSyncResult = useLabelStore((s) => s.lastSyncResult);
+  const v = useViewerStore(useShallow((s) => ({
+    activePointCloud: s.activePointCloud, inference: s.inference, setInferenceState: s.setInferenceState,
+    reloadPointCloudBinary: s.reloadPointCloudBinary, setColorMode: s.setColorMode, showAiGhost: s.showAiGhost,
+    setShowAiGhost: s.setShowAiGhost, cadCategoryFilter: s.cadCategoryFilter, setCadCategoryFilter: s.setCadCategoryFilter,
+    isolateSelectedCad: s.isolateSelectedCad, setIsolateSelectedCad: s.setIsolateSelectedCad, showBoundingBoxes: s.showBoundingBoxes,
+    toggleShowBoundingBoxes: s.toggleShowBoundingBoxes, displayUnit: s.displayUnit, limitBox: s.limitBox, focusOnBounds: s.focusOnBounds,
+    clusterResult: s.clusterResult, selectedClusterIds: s.selectedClusterIds, clusterLoading: s.clusterLoading, clusterError: s.clusterError,
+    runPointCloudClustering: s.runPointCloudClustering, toggleClusterSelection: s.toggleClusterSelection,
+    setSelectedClusterIds: s.setSelectedClusterIds, clearClusterResult: s.clearClusterResult, assignSelectedClustersToClass: s.assignSelectedClustersToClass,
+  })));
+  const l = useLabelStore(useShallow((s) => ({
+    classes: s.classes, geometries: s.geometries, selectedGeometryId: s.selectedGeometryId, selectedVertexIndex: s.selectedVertexIndex,
+    selectGeometry: s.selectGeometry, setSelectedVertexIndex: s.setSelectedVertexIndex, deleteGeometry: s.deleteGeometry,
+    moveGeometryVertexLocal: s.moveGeometryVertexLocal, moveGeometryObbLocal: s.moveGeometryObbLocal, commitGeometryEdit: s.commitGeometryEdit,
+    deleteGeometryVertex: s.deleteGeometryVertex, approveGeometry: s.approveGeometry, revertGeometry: s.revertGeometry,
+    loadGeometries: s.loadGeometries, evaluateAllFits: s.evaluateAllFits, evaluatingFits: s.evaluatingFits,
+    smoothSelectedGeometry: s.smoothSelectedGeometry, simplifySelectedGeometry: s.simplifySelectedGeometry,
+    snapSelectedGeometryCorners: s.snapSelectedGeometryCorners, runGen8Extract: s.runGen8Extract,
+    hitlSummary: s.hitlSummary, loadHitlSummary: s.loadHitlSummary, syncCadToLabels: s.syncCadToLabels, syncingLabels: s.syncingLabels,
+    lastSyncResult: s.lastSyncResult, annotators: s.annotators, activeAnnotatorId: s.activeAnnotatorId, setActiveAnnotator: s.setActiveAnnotator,
+    consensus: s.consensus, loadConsensus: s.loadConsensus, resolveConsensus: s.resolveConsensus,
+  })));
 
-  const annotators = useLabelStore((s) => s.annotators);
-  const activeAnnotatorId = useLabelStore((s) => s.activeAnnotatorId);
-  const setActiveAnnotator = useLabelStore((s) => s.setActiveAnnotator);
-  const consensus = useLabelStore((s) => s.consensus);
-  const loadConsensus = useLabelStore((s) => s.loadConsensus);
-  const resolveConsensus = useLabelStore((s) => s.resolveConsensus);
-
-  const refreshModels = async (preferId?: string) => {
-    const list = await api.listModels();
-    const done = list.filter((m) => m.status === "completed");
-    setModels(done);
-    if (preferId) {
-      setSelectedModelId(preferId);
-      return;
-    }
-    const active = done.find((m) => m.is_active);
-    if (active) setSelectedModelId(active.id);
-    else if (done.length > 0) setSelectedModelId(done[0].id);
-    else setSelectedModelId("baseline-geometric");
+  const pcId = v.activePointCloud?.id;
+  const applyModelList = (list: TrainedModelDTO[]) => {
+    setModels(list);
+    setSelectedModelId((prev) => (prev !== "active" && list.some((m) => m.id === prev) ? prev : (list.find((m) => m.is_active) || list[0])?.id || "active"));
   };
+  const refreshModels = async () => applyModelList(await api.listModels());
 
   useEffect(() => {
-    let active = true;
-    api
-      .listModels()
-      .then((list) => {
-        if (!active) return;
-        const done = list.filter((m) => m.status === "completed");
-        setModels(done);
-        const activeModel = done.find((m) => m.is_active);
-        if (activeModel) setSelectedModelId(activeModel.id);
-        else if (done.length > 0) setSelectedModelId(done[0].id);
-        else setSelectedModelId("baseline-geometric");
-      })
-      .catch(() => {});
-    api
-      .getHfCatalog()
-      .then((res) => {
-        if (active) setHfCatalog(res.models || []);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
+    if (d.demoMode) setTab("features");
+  }, [d.demoMode]);
 
-  const handleImportHf = async (urlOrId?: string) => {
-    const target = (urlOrId ?? hfInput).trim();
+  useEffect(() => {
+    if (!pcId || pcId.startsWith("demo-") || d.demoMode || shouldUseStaticDemoOnly()) return;
+    let active = true;
+    api.listModels().then((list) => { if (active) applyModelList(list); }).catch(() => {});
+    api.getHfCatalog().then((res) => { if (active) setHfCatalog(res.models || []); }).catch(() => {});
+    return () => { active = false; };
+  }, [pcId, d.demoMode]);
+
+  useEffect(() => {
+    if (!pcId) return;
+    void l.loadConsensus(pcId);
+    void l.loadHitlSummary(pcId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pcId]);
+
+  const handleHfImport = async (repoOrUrl?: string) => {
+    const target = (repoOrUrl ?? hfInput).trim();
     if (!target || hfLoading) return;
     setHfLoading(true);
     setHfError(null);
     try {
       const imported = await api.importHfModel({ url_or_id: target, activate: true });
-      if (!urlOrId) setHfInput("");
-      await refreshModels(imported.id);
+      await refreshModels();
+      setSelectedModelId(imported.id);
+      if (!repoOrUrl) setHfInput("");
     } catch (err) {
-      setHfError(err instanceof Error ? err.message : String(err));
+      setHfError(String(err));
     } finally {
       setHfLoading(false);
     }
   };
 
   const handleRevectorize = async () => {
-    if (!activePointCloud || inference.running || revectorizing) return;
+    if (!pcId || revectorizing) return;
     setRevectorizing(true);
-    setInferenceState({
-      progress: 0.5,
-      stage: "Re-vectorizing CAD features...",
-      logs: [...(inference.logs || []), "Running instant parallel CAD vectorization from current point labels..."],
-    });
     try {
-      const res = await api.revectorizePointCloud(activePointCloud.id);
-      await loadGeometries(activePointCloud.id);
-      setInferenceState({
-        progress: 1.0,
-        stage: `Re-vectorized (${res.elapsed_ms} ms)`,
-        logs: [
-          ...(inference.logs || []),
-          `Extracted ${res.feature_count} CAD features (${res.counts?.curbs ?? 0} road/curb breaklines, ${res.counts?.obbs ?? 0} OBBs, ${res.counts?.wires ?? 0} wires, ${res.counts?.buildings ?? 0} buildings) in ${res.elapsed_ms} ms.`,
-        ],
-      });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setInferenceState({
-        stage: "Re-vectorize failed",
-        logs: [...(inference.logs || []), `Re-vectorize error: ${msg}`],
-      });
+      await api.revectorizePointCloud(pcId, { annotatorId: l.activeAnnotatorId });
+      await Promise.all([l.loadGeometries(pcId), l.loadHitlSummary(pcId)]);
+      setTab("features");
     } finally {
       setRevectorizing(false);
     }
   };
 
   const handleRunInference = async () => {
-    if (!activePointCloud || inference.running) return;
-    setInferenceState({
-      running: true,
-      progress: 0.02,
-      stage: "Submitting inference job...",
-      scanX: activePointCloud.bounds_min[0] ?? -40,
-      logs: ["Connecting to SURV.AI Inference Worker..."],
-    });
-
+    if (!pcId || v.inference.running) return;
+    v.setInferenceState({ running: true, progress: 0.02, stage: "Queuing job", logs: [] });
     try {
-      const job = await api.startInference({
-        point_cloud_id: activePointCloud.id,
-        model_id: selectedModelId,
-        run_vectorization: runVectorization,
-        runtime,
-      });
-      setInferenceState({ jobId: job.id });
-
-      const finishAndSync = async () => {
-        await reloadPointCloudBinary("ai");
-        await loadGeometries(activePointCloud.id);
-        await loadHitlSummary(activePointCloud.id);
-        setColorMode("classification");
-        setInferenceState({ running: false, progress: 1.0, stage: "Completed", scanX: null });
-      };
-
-      const ws = new WebSocket(`${WS_BASE}/api/inference/${job.id}/stream`);
+      const job = await api.startInference({ point_cloud_id: pcId, model_id: selectedModelId, run_vectorization: runVectorization, runtime });
+      v.setInferenceState({ jobId: job.id });
       let finished = false;
-
-      ws.onmessage = async (ev) => {
-        const msg = JSON.parse(ev.data);
-        if (msg.type === "ping") return;
-        setInferenceState({
-          progress: msg.progress ?? 0,
-          stage: msg.stage ?? "Running",
-          scanX: msg.scan_x ?? null,
-          logs: msg.logs || [],
-        });
-        if (msg.type === "completed") {
-          finished = true;
-          ws.close();
-          await finishAndSync();
-        } else if (msg.type === "failed") {
-          finished = true;
-          ws.close();
-          setInferenceState({ running: false, stage: `Failed: ${msg.error}` });
+      const finishJob = async (status: string, logs?: string[]) => {
+        if (finished) return;
+        finished = true;
+        clearInterval(poll);
+        ws.close();
+        if (status === "completed") {
+          await v.reloadPointCloudBinary();
+          await Promise.all([l.loadGeometries(pcId), l.loadConsensus(pcId), l.loadHitlSummary(pcId)]);
+          v.setColorMode("classification");
         }
+        v.setInferenceState({ running: false, progress: status === "completed" ? 1 : 0, stage: status === "completed" ? "Completed" : "Failed", scanX: null, ...(logs ? { logs } : {}) });
       };
-
-      const pollTimer = setInterval(async () => {
-        if (finished) {
-          clearInterval(pollTimer);
-          return;
-        }
+      const ws = new WebSocket(`${WS_BASE}/api/inference/${job.id}/stream`);
+      ws.onmessage = (evt) => {
+        const d = JSON.parse(evt.data);
+        v.setInferenceState({ progress: d.progress ?? 0, stage: d.stage ?? "", scanX: d.scan_x ?? null, logs: d.logs ?? [] });
+        if (d.status === "completed" || d.status === "failed") void finishJob(d.status);
+      };
+      const poll = setInterval(async () => {
         try {
           const st = await api.getInferenceStatus(job.id);
-          setInferenceState({
-            progress: st.progress,
-            stage: st.stage,
-            logs: st.logs,
-          });
-          if (st.status === "completed") {
-            finished = true;
-            clearInterval(pollTimer);
-            ws.close();
-            await finishAndSync();
-          } else if (st.status === "failed") {
-            finished = true;
-            clearInterval(pollTimer);
-            ws.close();
-            setInferenceState({ running: false, stage: st.stage });
-          }
+          v.setInferenceState({ progress: st.progress, stage: st.stage, logs: st.logs });
+          if (st.status === "completed" || st.status === "failed") void finishJob(st.status, st.logs);
         } catch {
-          clearInterval(pollTimer);
+          clearInterval(poll);
         }
       }, 900);
     } catch (err) {
-      setInferenceState({
-        running: false,
-        stage: `Error: ${String(err)}`,
-      });
+      v.setInferenceState({ running: false, stage: `Error: ${err}` });
     }
   };
 
-  const fnameBase = activePointCloud?.filename.replace(/\.(las|laz)$/i, "") || "corridor";
+  const selectedModel = models.find((m) => m.id === selectedModelId) || models.find((m) => m.is_active) || models[0];
+  const selectedCfg = (selectedModel?.config || {}) as { hf_repo_id?: string; hf_url?: string; hf_dataset?: string; class_mapping?: Record<string, number> };
+  const selectedGeom = l.geometries.find((g) => g.id === l.selectedGeometryId) || null;
+  const filteredGeoms = l.geometries.filter((g) => v.cadCategoryFilter === "all" || g.class_id === v.cadCategoryFilter);
+  const uShort = UNIT_META[v.displayUnit].short;
+  const tabs: { id: TabId; label: string; Icon: React.ComponentType<{ className?: string }> }[] = [
+    { id: "inference", label: "Model", Icon: Cpu },
+    { id: "features", label: `CAD (${l.geometries.length})`, Icon: Layers },
+    { id: "cluster", label: "Cluster", Icon: Sparkles },
+    { id: "consensus", label: "QA", Icon: Users },
+  ];
+  const clusterSliders = [
+    { label: "EPS SENSITIVITY", val: clustSensitivity.toFixed(2), v: clustSensitivity, min: 0.1, max: 1.0, step: 0.05, set: setClustSensitivity },
+    { label: "Z ELEV WEIGHT", val: `${clustZWeight.toFixed(1)}×`, v: clustZWeight, min: 0.2, max: 4.0, step: 0.1, set: setClustZWeight },
+    { label: "RGB WEIGHT", val: clustColorWeight.toFixed(2), v: clustColorWeight, min: 0, max: 2.0, step: 0.05, set: setClustColorWeight },
+    { label: "INT WEIGHT", val: clustIntensityWeight.toFixed(2), v: clustIntensityWeight, min: 0, max: 2.0, step: 0.05, set: setClustIntensityWeight },
+    { label: "MIN CLUSTER PTS", val: String(clustMinPts), v: clustMinPts, min: 5, max: 200, step: 5, set: (n: number) => setClustMinPts(Math.round(n)) },
+  ];
 
   return (
     <div className="flex h-full w-80 shrink-0 flex-col border-l border-[#222225] bg-[#0a0a0a] text-zinc-200">
-      {/* Sharp Tab Bar */}
-      <div className="grid grid-cols-3 border-b border-[#222225] bg-[#0a0a0a] font-mono text-[11px]">
-        <button
-          onClick={() => setTab("inference")}
-          className={cn(
-            "flex items-center justify-center gap-1.5 border-b-2 py-2 font-medium transition-colors",
-            tab === "inference"
-              ? "border-amber-600 bg-[#111113] text-amber-400"
-              : "border-transparent text-zinc-500 hover:text-zinc-200"
-          )}
-        >
-          <Cpu className="h-3.5 w-3.5" /> Inference
-        </button>
-        <button
-          onClick={() => setTab("features")}
-          className={cn(
-            "flex items-center justify-center gap-1.5 border-b-2 py-2 font-medium transition-colors",
-            tab === "features"
-              ? "border-amber-600 bg-[#111113] text-amber-400"
-              : "border-transparent text-zinc-500 hover:text-zinc-200"
-          )}
-        >
-          <Layers className="h-3.5 w-3.5" /> CAD ({geometries.length})
-        </button>
-        <button
-          onClick={() => {
-            setTab("consensus");
-            if (activePointCloud) void loadConsensus(activePointCloud.id);
-          }}
-          className={cn(
-            "flex items-center justify-center gap-1.5 border-b-2 py-2 font-medium transition-colors",
-            tab === "consensus"
-              ? "border-amber-600 bg-[#111113] text-amber-400"
-              : "border-transparent text-zinc-500 hover:text-zinc-200"
-          )}
-        >
-          <GitCompare className="h-3.5 w-3.5" /> QA
-        </button>
+      <div className="grid grid-cols-4 border-b border-[#222225] font-mono text-[10px]">
+        {tabs.map(({ id, label, Icon }) => (
+          <button
+            key={id}
+            onClick={() => setTab(id)}
+            className={cn("flex items-center justify-center gap-1 border-b-2 py-2.5 font-medium transition-colors", tab === id ? "border-amber-600 text-amber-400" : "border-transparent text-zinc-500 hover:text-zinc-200")}
+          >
+            <Icon className="h-3 w-3" /> {label}
+          </button>
+        ))}
       </div>
 
-      {/* Tab 1: Server-Side Inference */}
-      {tab === "inference" && (() => {
-        const selectedModel = models.find((m) => m.id === selectedModelId) || null;
-        const selectedCfg = (selectedModel?.config || {}) as {
-          source?: string;
-          hf_repo_id?: string;
-          hf_url?: string;
-          dataset?: string;
-          class_mapping?: Record<string, number>;
-          refine_ground_surfaces?: boolean;
-        };
-        const isHfModel = selectedCfg.source === "huggingface";
-
-        return (
-        <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3">
-          <div>
-            <label className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-              Model Checkpoint
-            </label>
-            <select
-              value={selectedModelId}
-              onChange={(e) => setSelectedModelId(e.target.value)}
-              className="w-full rounded-sm border border-[#323238] bg-[#111113] px-2.5 py-1.5 font-mono text-[11px] text-zinc-100 outline-none focus:border-amber-600"
-            >
-              <option value="baseline-geometric">
-                3D Geometric Pre-Classifier (DTM + Voxel PCA)
-              </option>
-              {models.map((m) => {
-                const mCfg = (m.config || {}) as { source?: string };
-                const mHf = mCfg.source === "huggingface";
-                return (
-                  <option key={m.id} value={m.id}>
-                    {m.name} ({m.architecture} • mIoU {((m.metrics?.miou || 0) * 100).toFixed(1)}%)
-                    {mHf ? " [HF]" : m.onnx_path ? " [ONNX]" : ""}
-                    {m.is_active ? " ★" : ""}
-                  </option>
-                );
-              })}
-            </select>
-          </div>
-
-          {/* Rapid Paste Hugging Face Model */}
-          <div className="rounded-sm border border-[#222225] bg-[#111113] p-2.5">
-            <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] font-semibold uppercase tracking-wider text-amber-400">
-              <span className="flex items-center gap-1">
-                <Sparkles className="h-3 w-3" /> Load HF Model (No Recompile)
-              </span>
-            </div>
-            <div className="flex gap-1.5">
-              <input
-                type="text"
-                value={hfInput}
-                onChange={(e) => {
-                  setHfInput(e.target.value);
-                  if (hfError) setHfError(null);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    void handleImportHf();
-                  }
-                }}
-                placeholder="Paste HF URL or repo (e.g. torch-pointcloud/kpfcnn.toronto3d.open3d)"
-                className="min-w-0 flex-1 rounded-sm border border-[#323238] bg-black px-2 py-1 font-mono text-[10px] text-zinc-100 placeholder:text-zinc-600 outline-none focus:border-amber-600"
-              />
-              <button
-                onClick={() => void handleImportHf()}
-                disabled={hfLoading || !hfInput.trim()}
-                className="flex shrink-0 items-center gap-1 rounded-sm border border-amber-600/50 bg-amber-600/20 px-2.5 py-1 font-mono text-[10px] font-semibold text-amber-300 hover:bg-amber-600/30 disabled:opacity-40"
-              >
-                {hfLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : "Load"}
+      {tab === "inference" && (
+        <div className="flex-1 space-y-3 overflow-y-auto p-3 text-xs">
+          <PanelSection
+            title="Model Checkpoint"
+            right={selectedModel && (
+              <button type="button" onClick={async () => { await api.deleteModel(selectedModel.id); await refreshModels(); }} title="Remove model from registry" className="text-zinc-500 hover:text-rose-400">
+                <Trash2 className="h-3 w-3" />
               </button>
-            </div>
-            {hfError && (
-              <div className="mt-1.5 rounded-sm border border-rose-500/40 bg-rose-950/40 px-2 py-1 font-mono text-[10px] text-rose-300">
-                {hfError}
-              </div>
             )}
+          >
+            <select value={selectedModelId} onChange={(e) => setSelectedModelId(e.target.value)} className="w-full rounded-sm border border-[#2e2e33] bg-[#111113] px-2 py-1.5 font-mono text-[11px] text-zinc-100 outline-none focus:border-amber-600">
+              {models.map((m) => <option key={m.id} value={m.id}>{m.name} {m.is_active ? "(Active)" : ""}</option>)}
+            </select>
+          </PanelSection>
+
+          <PanelSection title="Import Hugging Face Pretrained">
+            <div className="flex gap-1">
+              <input value={hfInput} onChange={(e) => setHfInput(e.target.value)} placeholder="repo/id or HF URL..." className="min-w-0 flex-1 rounded-sm border border-[#2e2e33] bg-[#111113] px-2 py-1 font-mono text-[10px] text-zinc-100 outline-none focus:border-cyan-500" />
+              <SmallBtn tone="cyan" active disabled={hfLoading || !hfInput.trim()} onClick={() => void handleHfImport()}>
+                {hfLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : "Load"}
+              </SmallBtn>
+            </div>
             {hfCatalog.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-1">
+              <div className="flex flex-wrap gap-1 pt-1">
                 {hfCatalog.map((item) => (
-                  <button
-                    key={item.repo_id}
-                    onClick={() => void handleImportHf(item.repo_id)}
-                    disabled={hfLoading}
-                    title={`${item.repo_id} — ${item.notes}`}
-                    className="rounded-sm border border-[#2c2c32] bg-black px-1.5 py-0.5 font-mono text-[9px] text-zinc-300 hover:border-amber-600/60 hover:text-amber-300 disabled:opacity-40"
-                  >
-                    {item.label}
+                  <button key={item.repo_id} type="button" onClick={() => void handleHfImport(item.repo_id)} title={`${item.dataset} • mIoU ${(item.miou * 100).toFixed(1)}% • OA ${(item.oa * 100).toFixed(1)}% — ${item.notes}`} className="rounded-sm border border-[#25252b] bg-[#111113] px-1.5 py-0.5 font-mono text-[9px] text-zinc-300 hover:border-cyan-500/60 hover:text-cyan-300">
+                    + {item.label}
                   </button>
                 ))}
               </div>
             )}
-          </div>
+            {hfError && <div className="font-mono text-[10px] text-rose-400">{hfError}</div>}
+          </PanelSection>
 
-          {isHfModel && selectedModel && (
-            <div className="rounded-sm border border-cyan-500/30 bg-[#0d1418] p-2.5 font-mono text-[10px]">
-              <div className="flex items-center justify-between gap-2">
-                <a
-                  href={selectedCfg.hf_url || `https://huggingface.co/${selectedCfg.hf_repo_id}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex min-w-0 items-center gap-1 truncate font-semibold text-cyan-300 hover:underline"
-                >
-                  <span className="truncate">{selectedCfg.hf_repo_id}</span>
-                  <ExternalLink className="h-2.5 w-2.5 shrink-0" />
-                </a>
-                <button
-                  onClick={async () => {
-                    await api.deleteModel(selectedModel.id);
-                    await refreshModels();
-                  }}
-                  title="Remove HF model from registry"
-                  className="rounded-sm border border-[#2c2c32] p-1 text-zinc-400 hover:border-rose-500/50 hover:text-rose-400"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              </div>
-              <div className="mt-1 text-[9px] text-zinc-400">
-                Dataset: <span className="text-zinc-200">{selectedCfg.dataset}</span>
-                {selectedCfg.refine_ground_surfaces ? " • Road/Curb/Sidewalk ground split ON" : ""}
-              </div>
+          {selectedCfg.hf_repo_id && (
+            <PanelSection title={`HF Mapping (${selectedCfg.hf_dataset || "custom"})`}>
+              <a href={selectedCfg.hf_url || `https://huggingface.co/${selectedCfg.hf_repo_id}`} target="_blank" rel="noreferrer" className="block truncate font-mono text-[10px] font-semibold text-cyan-300 hover:underline">
+                {selectedCfg.hf_repo_id}
+              </a>
               {selectedCfg.class_mapping && (
-                <div className="mt-1.5 flex flex-wrap gap-1">
+                <div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto pt-1">
                   {Object.entries(selectedCfg.class_mapping).map(([srcCls, tgtId]) => {
-                    const cls = CLASS_BY_ID[tgtId] || CLASS_BY_ID[0];
+                    const cls = findClassDef(l.classes, tgtId);
                     return (
-                      <span
-                        key={srcCls}
-                        className="inline-flex items-center gap-1 rounded-sm border border-[#262b30] bg-black/70 px-1.5 py-0.5 text-[9px] text-zinc-300"
-                      >
-                        <span
-                          className="h-1.5 w-1.5 rounded-full"
-                          style={{ backgroundColor: cls.hexColor }}
-                        />
-                        {srcCls} → {cls.name}
+                      <span key={srcCls} className="rounded-sm border border-[#222225] bg-[#111113] px-1 py-0.5 font-mono text-[9px] text-zinc-300">
+                        {srcCls} → <span style={{ color: cls?.hexColor || "#f59e0b" }}>{cls?.name || tgtId}</span>
                       </span>
                     );
                   })}
                 </div>
               )}
-            </div>
+            </PanelSection>
           )}
 
-          <div>
-            <label className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-              Execution Runtime
-            </label>
-            {isHfModel ? (
-              <div className="flex items-center justify-between rounded-sm border border-[#323238] bg-[#111113] px-2.5 py-1.5 font-mono text-[11px] text-cyan-300">
-                <span>PyTorch CUDA • torch-pointcloud</span>
-                <span className="text-[9px] text-zinc-400">Sphere Voting</span>
-              </div>
-            ) : (
-              <select
-                value={runtime}
-                onChange={(e) => setRuntime(e.target.value as "auto" | "onnx" | "pytorch")}
-                className="w-full rounded-sm border border-[#323238] bg-[#111113] px-2.5 py-1.5 font-mono text-[11px] text-zinc-100 outline-none focus:border-amber-600"
-              >
-                <option value="auto">Auto (Prefer ONNX Runtime)</option>
-                <option value="onnx">ONNX Runtime (No PyTorch)</option>
-                <option value="pytorch">PyTorch Eager</option>
+          <div className="space-y-2 border-t border-[#222225] pt-3">
+            <label className="flex items-center justify-between font-mono text-[10px] text-zinc-400">
+              <span>RUNTIME</span>
+              <select value={runtime} onChange={(e) => setRuntime(e.target.value as "auto" | "onnx" | "pytorch")} className="rounded-sm border border-[#2e2e33] bg-[#111113] px-2 py-1 text-[10px] text-zinc-200">
+                <option value="auto">Auto (ONNX / PyTorch CUDA)</option>
+                <option value="onnx">ONNX Runtime</option>
+                <option value="pytorch">PyTorch CUDA</option>
               </select>
-            )}
-          </div>
-
-          <label className="flex cursor-pointer items-center justify-between rounded-sm border border-[#222225] bg-[#111113] px-2.5 py-2 text-xs text-zinc-300">
-            <span>Auto-Vectorize CAD Features</span>
-            <input
-              type="checkbox"
-              checked={runVectorization}
-              onChange={(e) => setRunVectorization(e.target.checked)}
-              className="accent-amber-600"
-            />
-          </label>
-
-          <div className="flex gap-1.5">
-            <button
-              onClick={handleRunInference}
-              disabled={!activePointCloud || inference.running || revectorizing}
-              className="flex flex-1 items-center justify-center gap-2 rounded-sm bg-amber-600 px-3 py-2 font-mono text-xs font-semibold text-black transition-colors hover:bg-amber-500 disabled:opacity-50"
-            >
-              <Play className="h-3.5 w-3.5 fill-current" />
-              {inference.running ? "Running..." : "Run Inference"}
-            </button>
-            <button
-              onClick={handleRevectorize}
-              disabled={!activePointCloud || inference.running || revectorizing}
-              title="Re-run CAD feature vectorizers in <1s from current point labels without re-running GPU inference"
-              className="flex items-center justify-center gap-1.5 rounded-sm border border-[#2c2c32] bg-[#16161a] px-2.5 py-2 font-mono text-[11px] font-medium text-cyan-300 transition-colors hover:border-cyan-500/50 hover:bg-cyan-950/30 disabled:opacity-50"
-            >
-              {revectorizing ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <RefreshCw className="h-3.5 w-3.5" />
-              )}
-              <span>Re-Vectorize (&lt;1s)</span>
-            </button>
-          </div>
-
-          {/* Progress */}
-          <div className="rounded-sm border border-[#222225] bg-[#111113] p-2.5">
-            <div className="mb-1.5 flex items-center justify-between font-mono text-[11px]">
-              <span className="flex items-center gap-1.5 text-zinc-300">
-                <Cpu className="h-3.5 w-3.5 text-amber-500" />
-                <span className="truncate">{inference.stage}</span>
-              </span>
-              <span className="tabular-nums text-amber-400">
-                {Math.round(inference.progress * 100)}%
-              </span>
-            </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-sm bg-black">
-              <div
-                className="h-full bg-amber-600 transition-all duration-300"
-                style={{ width: `${Math.round(inference.progress * 100)}%` }}
-              />
-            </div>
-          </div>
-
-          {/* Terminal Stream */}
-          <div className="flex flex-1 flex-col overflow-hidden rounded-sm border border-[#222225] bg-black">
-            <div className="border-b border-[#222225] bg-[#111113] px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider text-zinc-500">
-              Pipeline Log
-            </div>
-            <div className="flex-1 space-y-1 overflow-y-auto p-2.5 font-mono text-[11px] leading-relaxed text-zinc-300">
-              {inference.logs.length === 0 ? (
-                <div className="text-zinc-600">Idle. Select a trained checkpoint or run inference.</div>
-              ) : (
-                inference.logs.map((l, idx) => (
-                  <div key={idx} className="break-words">
-                    <span className="text-amber-600">&gt; </span>
-                    {l}
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-        );
-      })()}
-
-      {/* Tab 2: CAD Features, HITL Review & Export */}
-      {tab === "features" && (() => {
-        const selectedGeom = geometries.find((g) => g.id === selectedGeometryId) || null;
-        const selectedVerts = selectedGeom?.geometry.vertices || [];
-        const vIdx =
-          selectedVertexIndex !== null && selectedVertexIndex < selectedVerts.length
-            ? selectedVertexIndex
-            : 0;
-        const activeVert = selectedVerts[vIdx];
-        const hitlMetrics = (selectedGeom?.attributes?.hitl || {}) as {
-          mean_vertex_shift_m?: number;
-          center_shift_m?: number;
-        };
-        const selectedFit = selectedGeom?.attributes?.fit;
-        const selectedGrade = fitGradeStyle(selectedFit?.quality_grade);
-        const unitShort = UNIT_META[displayUnit].short;
-
-        return (
-          <div className="flex flex-1 flex-col overflow-hidden">
-            {/* HITL Summary & CAD->Training Label Sync */}
-            <div className="space-y-2 border-b border-[#222225] bg-[#111113] p-2.5">
-              <div className="flex items-center justify-between font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                <span>HITL Tracking</span>
-                <label className="flex cursor-pointer items-center gap-1 font-normal normal-case text-zinc-300">
-                  <input
-                    type="checkbox"
-                    checked={showAiGhost}
-                    onChange={(e) => setShowAiGhost(e.target.checked)}
-                    className="accent-amber-600"
-                  />
-                  AI Ghost
-                </label>
-              </div>
-              <div className="grid grid-cols-4 gap-1 text-center font-mono text-[10px] tabular-nums">
-                <div className="rounded-sm border border-[#222225] bg-[#0a0a0a] py-1">
-                  <div className="text-zinc-500">Wait</div>
-                  <div className="font-bold text-zinc-200">{hitlSummary?.unreviewed ?? 0}</div>
-                </div>
-                <div className="rounded-sm border border-[#222225] bg-[#0a0a0a] py-1">
-                  <div className="text-zinc-500">Edit</div>
-                  <div className="font-bold text-amber-400">{hitlSummary?.corrected ?? 0}</div>
-                </div>
-                <div className="rounded-sm border border-[#222225] bg-[#0a0a0a] py-1">
-                  <div className="text-zinc-500">OK</div>
-                  <div className="font-bold text-emerald-400">{hitlSummary?.approved ?? 0}</div>
-                </div>
-                <div className="rounded-sm border border-[#222225] bg-[#0a0a0a] py-1">
-                  <div className="text-zinc-500">Δ Avg</div>
-                  <div className="truncate px-0.5 font-bold text-zinc-200">
-                    {formatError(hitlSummary?.mean_shift_m ?? 0, displayUnit)}
-                  </div>
-                </div>
-              </div>
-
-              <button
-                onClick={() => void syncCadToLabels()}
-                disabled={!activePointCloud || syncingLabels || geometries.length === 0}
-                className="flex w-full items-center justify-center gap-1.5 rounded-sm border border-[#323238] bg-[#18181b] py-1.5 font-mono text-[11px] font-semibold text-zinc-100 hover:border-amber-600/60 hover:text-amber-400 disabled:opacity-40"
-              >
-                <RefreshCw className={cn("h-3 w-3", syncingLabels && "animate-spin")} />
-                {syncingLabels ? "Projecting CAD..." : "Sync CAD → Training Labels"}
-              </button>
-              {lastSyncResult && (
-                <div className="font-mono text-[10px] text-emerald-400">
-                  Synced {lastSyncResult.geometries_synced} features →{" "}
-                  {formatNumber(lastSyncResult.updated_points)} point labels updated.
-                </div>
-              )}
-            </div>
-
-            {/* Selected Feature Precision Editor */}
-            {selectedGeom && (
-              <div className="max-h-[48%] space-y-2 overflow-y-auto border-b border-[#222225] bg-[#0d0d0f] p-2.5 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate font-semibold text-zinc-100">{selectedGeom.label}</span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => focusOnGeometry(selectedGeom)}
-                      title="Focus camera (F)"
-                      className="rounded-sm border border-[#2e2e33] bg-[#141416] p-1 text-zinc-300 hover:border-amber-600 hover:text-amber-400"
-                    >
-                      <Crosshair className="h-3 w-3" />
-                    </button>
-                    <button
-                      onClick={() => openProfileForGeometry(selectedGeom)}
-                      title="Open 2D Elevation Profile"
-                      className="rounded-sm border border-[#2e2e33] bg-[#141416] p-1 text-amber-400 hover:border-amber-600"
-                    >
-                      <Activity className="h-3 w-3" />
-                    </button>
-                    <span
-                      className={cn(
-                        "rounded-sm px-1.5 py-0.5 font-mono text-[9px] uppercase",
-                        selectedGeom.review_status === "approved"
-                          ? "bg-emerald-500/15 text-emerald-400"
-                          : selectedGeom.review_status === "corrected"
-                          ? "bg-amber-600/20 text-amber-400"
-                          : "bg-[#18181b] text-zinc-400"
-                      )}
-                    >
-                      {selectedGeom.review_status}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <select
-                    value={selectedGeom.class_id}
-                    onChange={(e) =>
-                      void updateGeometry(selectedGeom.id, { class_id: Number(e.target.value) })
-                    }
-                    className="flex-1 rounded-sm border border-[#323238] bg-[#111113] px-2 py-1 font-mono text-[11px] text-zinc-200"
-                  >
-                    {CLASS_DEFINITIONS.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    onClick={() => void approveGeometry(selectedGeom.id)}
-                    title="Approve feature"
-                    className="flex items-center gap-1 rounded-sm border border-emerald-600/50 bg-emerald-600/15 px-2 py-1 font-mono text-[10px] text-emerald-300 hover:bg-emerald-600/25"
-                  >
-                    <CheckCircle2 className="h-3 w-3" /> OK
-                  </button>
-                  {selectedGeom.review_status === "corrected" && (
-                    <button
-                      onClick={() => void revertGeometry(selectedGeom.id)}
-                      title="Revert to original AI geometry"
-                      className="flex items-center gap-1 rounded-sm border border-rose-500/50 bg-rose-500/15 px-2 py-1 text-[10px] text-rose-300 hover:bg-rose-500/25"
-                    >
-                      <RotateCcw className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
-
-                {selectedGeom.edit_count > 0 && (
-                  <div className="font-mono text-[10px] text-amber-400">
-                    Edits: {selectedGeom.edit_count} • Mean shift:{" "}
-                    {formatError(
-                      (hitlMetrics.mean_vertex_shift_m ?? hitlMetrics.center_shift_m) || 0,
-                      displayUnit
-                    )}
-                  </div>
-                )}
-
-                {selectedFit && (
-                  <div className="space-y-1.5 rounded-sm border border-[#222225] bg-[#111113] p-2 font-mono text-[10px] tabular-nums">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[9px] uppercase tracking-wider text-zinc-400">
-                        Fit Accuracy ({selectedFit.fit_model.replace(/_/g, " ")})
-                      </span>
-                      <span className={cn("rounded-sm border px-1.5 py-0.5 text-[9px] font-semibold", selectedGrade.badgeClass)}>
-                        {selectedGrade.label}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-3 gap-1">
-                      <div className="rounded-sm bg-[#0a0a0a] px-1.5 py-1">
-                        <div className="text-[9px] text-zinc-500">RMSE 3D</div>
-                        <div className={cn("font-semibold", selectedGrade.textClass)}>
-                          ±{formatError(selectedFit.rmse_3d_m, displayUnit)}
-                        </div>
-                      </div>
-                      <div className="rounded-sm bg-[#0a0a0a] px-1.5 py-1">
-                        <div className="text-[9px] text-zinc-500">RMSE XY</div>
-                        <div className="text-zinc-200">{formatError(selectedFit.rmse_xy_m, displayUnit)}</div>
-                      </div>
-                      <div className="rounded-sm bg-[#0a0a0a] px-1.5 py-1">
-                        <div className="text-[9px] text-zinc-500">RMSE Z</div>
-                        <div className="text-zinc-200">{formatError(selectedFit.rmse_z_m, displayUnit)}</div>
-                      </div>
-                      <div className="rounded-sm bg-[#0a0a0a] px-1.5 py-1">
-                        <div className="text-[9px] text-zinc-500">P95 Err</div>
-                        <div className="text-zinc-200">{formatError(selectedFit.p95_err_m, displayUnit)}</div>
-                      </div>
-                      <div className="rounded-sm bg-[#0a0a0a] px-1.5 py-1">
-                        <div className="text-[9px] text-zinc-500">Max Err</div>
-                        <div className="text-zinc-200">{formatError(selectedFit.max_err_m, displayUnit)}</div>
-                      </div>
-                      <div className="rounded-sm bg-[#0a0a0a] px-1.5 py-1">
-                        <div className="text-[9px] text-zinc-500">
-                          {typeof selectedFit.r_squared === "number" ? "R²" : "Inliers"}
-                        </div>
-                        <div className="text-zinc-200">
-                          {typeof selectedFit.r_squared === "number"
-                            ? selectedFit.r_squared.toFixed(4)
-                            : `${(selectedFit.inlier_ratio * 100).toFixed(0)}%`}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-between text-[9px] text-zinc-500">
-                      <span>
-                        Inliers ≤ {formatError(selectedFit.inlier_tol_m, displayUnit)}:{" "}
-                        <span className="text-zinc-300">{(selectedFit.inlier_ratio * 100).toFixed(1)}%</span>
-                      </span>
-                      <span>{formatNumber(selectedFit.support_points)} pts</span>
-                    </div>
-
-                    {selectedFit.segment_errors && selectedFit.segment_errors.length > 1 && (
-                      <div className="max-h-24 space-y-0.5 overflow-y-auto border-t border-[#222225] pt-1">
-                        {selectedFit.segment_errors.map((seg) => (
-                          <button
-                            key={seg.seg_index}
-                            type="button"
-                            onClick={() => setSelectedVertexIndex(seg.seg_index)}
-                            className="flex w-full items-center justify-between rounded-sm px-1 py-0.5 text-left text-[9px] text-zinc-400 hover:bg-[#18181b] hover:text-zinc-200"
-                          >
-                            <span>
-                              S{seg.seg_index + 1} ({formatLength(seg.length_m, displayUnit, 1)})
-                            </span>
-                            <span>
-                              ±{formatError(seg.rmse_3d_m, displayUnit)} • max{" "}
-                              {formatError(seg.max_err_m, displayUnit)}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {(selectedGeom.annotation_type === "polyline" ||
-                  selectedGeom.annotation_type === "polygon") &&
-                  selectedVerts.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="flex flex-wrap gap-1">
-                        {selectedVerts.map((_, i) => (
-                          <button
-                            key={i}
-                            onClick={() => setSelectedVertexIndex(i)}
-                            className={cn(
-                              "rounded-sm px-1.5 py-0.5 font-mono text-[10px]",
-                              vIdx === i
-                                ? "bg-amber-600/25 text-amber-400 ring-1 ring-amber-600"
-                                : "bg-[#18181b] text-zinc-400 hover:text-zinc-200"
-                            )}
-                          >
-                            V{i}
-                          </button>
-                        ))}
-                      </div>
-                      {activeVert && (
-                        <div className="grid grid-cols-3 gap-1 font-mono text-[10px] tabular-nums">
-                          {(["X", "Y", "Z"] as const).map((axis, axIdx) => (
-                            <label key={axis} className="space-y-0.5">
-                              <span className="text-zinc-500">
-                                {axis} ({unitShort})
-                              </span>
-                              <input
-                                type="number"
-                                step={displayUnit === "m" ? 0.05 : 0.1}
-                                value={Number(formatCoord(activeVert[axIdx], displayUnit, 3))}
-                                onChange={(e) => {
-                                  const val = parseFloat(e.target.value);
-                                  if (Number.isNaN(val)) return;
-                                  const next: Vec3 = [...activeVert] as Vec3;
-                                  next[axIdx] = Math.round(toMeters(val, displayUnit) * 10000) / 10000;
-                                  moveGeometryVertexLocal(selectedGeom.id, vIdx, next);
-                                }}
-                                onBlur={() => void commitGeometryEdit(selectedGeom.id)}
-                                className="w-full rounded-sm border border-[#323238] bg-[#111113] px-1.5 py-1 text-zinc-100"
-                              />
-                            </label>
-                          ))}
-                        </div>
-                      )}
-                      <div className="flex justify-between gap-1.5 pt-0.5">
-                        <button
-                          onClick={() => void syncCadToLabels([selectedGeom.id])}
-                          className="flex-1 rounded-sm border border-[#323238] bg-[#141416] py-1 font-mono text-[10px] text-zinc-200 hover:border-amber-600/60 hover:text-amber-400"
-                        >
-                          Sync Feature
-                        </button>
-                        <button
-                          onClick={() => void deleteGeometryVertex(selectedGeom.id, vIdx)}
-                          disabled={
-                            selectedVerts.length <=
-                            (selectedGeom.annotation_type === "polygon" ? 3 : 2)
-                          }
-                          className="rounded-sm border border-[#323238] bg-[#141416] px-2 py-1 font-mono text-[10px] text-rose-400 hover:bg-[#1f1f23] disabled:opacity-40"
-                        >
-                          Del V{vIdx}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                {selectedGeom.annotation_type === "obb" &&
-                  selectedGeom.geometry.center &&
-                  selectedGeom.geometry.size && (
-                    <div className="space-y-1.5 font-mono text-[10px] tabular-nums">
-                      <div className="grid grid-cols-3 gap-1">
-                        {(["CX", "CY", "CZ"] as const).map((lbl, idx) => (
-                          <label key={lbl} className="space-y-0.5">
-                            <span className="text-zinc-500">
-                              {lbl} ({unitShort})
-                            </span>
-                            <input
-                              type="number"
-                              step={displayUnit === "m" ? 0.05 : 0.1}
-                              value={Number(formatCoord(selectedGeom.geometry.center![idx] || 0, displayUnit, 3))}
-                              onChange={(e) => {
-                                const val = parseFloat(e.target.value);
-                                if (Number.isNaN(val)) return;
-                                const nextC = [...selectedGeom.geometry.center!] as Vec3;
-                                nextC[idx] = Math.round(toMeters(val, displayUnit) * 10000) / 10000;
-                                moveGeometryObbLocal(selectedGeom.id, { center: nextC });
-                              }}
-                              onBlur={() => void commitGeometryEdit(selectedGeom.id)}
-                              className="w-full rounded-sm border border-[#323238] bg-[#111113] px-1.5 py-1 text-zinc-100"
-                            />
-                          </label>
-                        ))}
-                      </div>
-                      <div className="grid grid-cols-4 gap-1">
-                        {(["L", "W", "H"] as const).map((lbl, idx) => (
-                          <label key={lbl} className="space-y-0.5">
-                            <span className="text-zinc-500">
-                              {lbl} ({unitShort})
-                            </span>
-                            <input
-                              type="number"
-                              step={displayUnit === "m" ? 0.05 : 0.1}
-                              value={Number(fromMeters(selectedGeom.geometry.size![idx] || 1, displayUnit).toFixed(2))}
-                              onChange={(e) => {
-                                const val = parseFloat(e.target.value);
-                                if (Number.isNaN(val)) return;
-                                const meters = Math.max(0.1, toMeters(val, displayUnit));
-                                const nextS = [...selectedGeom.geometry.size!] as Vec3;
-                                nextS[idx] = Math.round(meters * 1000) / 1000;
-                                moveGeometryObbLocal(selectedGeom.id, { size: nextS });
-                              }}
-                              onBlur={() => void commitGeometryEdit(selectedGeom.id)}
-                              className="w-full rounded-sm border border-[#323238] bg-[#111113] px-1.5 py-1 text-zinc-100"
-                            />
-                          </label>
-                        ))}
-                        <label className="space-y-0.5">
-                          <span className="text-zinc-500">Yaw°</span>
-                          <input
-                            type="number"
-                            step={2}
-                            value={Math.round(((selectedGeom.geometry.yaw || 0) * 180) / Math.PI)}
-                            onChange={(e) => {
-                              const deg = parseFloat(e.target.value) || 0;
-                              moveGeometryObbLocal(selectedGeom.id, {
-                                yaw: (deg * Math.PI) / 180,
-                              });
-                            }}
-                            onBlur={() => void commitGeometryEdit(selectedGeom.id)}
-                            className="w-full rounded-sm border border-[#323238] bg-[#111113] px-1.5 py-1 text-zinc-100"
-                          />
-                        </label>
-                      </div>
-                    </div>
-                  )}
-              </div>
-            )}
-
-            {/* Category Filter & Isolate Bar */}
-            <div className="flex flex-wrap items-center gap-1 border-b border-[#222225] px-2.5 py-1.5">
-              {[
-                { id: "all" as const, label: "All" },
-                { id: 3, label: "Curb" },
-                { id: 8, label: "Wire" },
-                { id: 7, label: "Pole" },
-                { id: 5, label: "Bldg" },
-                { id: 9, label: "Sign" },
-                { id: 10, label: "Veh" },
-              ].map((cat) => (
-                <button
-                  key={String(cat.id)}
-                  onClick={() => setCadCategoryFilter(cat.id)}
-                  className={cn(
-                    "rounded-sm px-1.5 py-0.5 font-mono text-[10px]",
-                    cadCategoryFilter === cat.id
-                      ? "bg-amber-600/20 text-amber-400 ring-1 ring-amber-600/50"
-                      : "bg-[#141416] text-zinc-400 hover:text-zinc-200"
-                  )}
-                >
-                  {cat.label}
-                </button>
-              ))}
-              <button
-                onClick={() => void evaluateAllFits()}
-                disabled={evaluatingFits || geometries.length === 0}
-                title="Recompute fit RMSE against point cloud for all CAD features"
-                className="ml-auto rounded-sm bg-[#141416] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300 hover:text-amber-400 disabled:opacity-35"
-              >
-                {evaluatingFits ? "..." : "Fit"}
-              </button>
-              <button
-                onClick={() => setIsolateSelectedCad(!isolateSelectedCad)}
-                disabled={!selectedGeometryId}
-                title="Hide all other CAD features except selected"
-                className={cn(
-                  "rounded-sm px-1.5 py-0.5 font-mono text-[10px] disabled:opacity-35",
-                  isolateSelectedCad
-                    ? "bg-amber-600 font-semibold text-black"
-                    : "bg-[#141416] text-zinc-400 hover:text-zinc-200"
-                )}
-              >
-                Isolate
-              </button>
-            </div>
-
-            {/* CAD Feature List */}
-            <div className="flex-1 space-y-1 overflow-y-auto p-2">
-              {geometries.length === 0 ? (
-                <div className="rounded-sm border border-dashed border-[#222225] p-4 text-center text-xs text-zinc-500">
-                  No vector features yet. Trace features or run a trained CNN.
-                </div>
-              ) : (
-                geometries
-                  .filter((g) => cadCategoryFilter === "all" || g.class_id === cadCategoryFilter)
-                  .map((g) => {
-                    const cls = CLASS_BY_ID[g.class_id];
-                    const selected = selectedGeometryId === g.id;
-                    const gFit = g.attributes?.fit;
-                    const gGrade = fitGradeStyle(gFit?.quality_grade);
-                    return (
-                      <div
-                        key={g.id}
-                        onClick={() => selectGeometry(g.id)}
-                        className={cn(
-                          "flex cursor-pointer items-center justify-between rounded-sm border px-2 py-1.5 text-xs transition-colors",
-                          selected
-                            ? "border-amber-600/70 bg-amber-600/15"
-                            : "border-[#1c1c1f] bg-[#111113] hover:border-[#323238]"
-                        )}
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className="h-2 w-2 shrink-0 rounded-[1px]"
-                              style={{ backgroundColor: cls?.hexColor || "#d97706" }}
-                            />
-                            <span className="truncate text-[11px] font-medium text-zinc-100">{g.label}</span>
-                          </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-zinc-500">
-                            <span>{g.annotation_type.toUpperCase()}</span>
-                            <span>•</span>
-                            <span
-                              className={
-                                g.review_status === "approved"
-                                  ? "text-emerald-400"
-                                  : g.review_status === "corrected"
-                                  ? "text-amber-400"
-                                  : "text-zinc-500"
-                              }
-                            >
-                              {g.review_status}
-                            </span>
-                            {gFit && gFit.support_points > 0 && (
-                              <>
-                                <span>•</span>
-                                <span className={cn("tabular-nums", gGrade.textClass)}>
-                                  ±{formatError(gFit.rmse_3d_m, displayUnit)}
-                                </span>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-0.5">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              selectGeometry(g.id);
-                              focusOnGeometry(g);
-                            }}
-                            title="Focus camera"
-                            className="rounded-sm p-1 text-zinc-500 hover:bg-[#1f1f23] hover:text-zinc-100"
-                          >
-                            <Crosshair className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              selectGeometry(g.id);
-                              openProfileForGeometry(g);
-                            }}
-                            title="2D Elevation Profile"
-                            className="rounded-sm p-1 text-zinc-500 hover:bg-[#1f1f23] hover:text-amber-400"
-                          >
-                            <Activity className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void deleteGeometry(g.id);
-                            }}
-                            className="rounded-sm p-1 text-zinc-500 hover:bg-[#1f1f23] hover:text-rose-400"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })
-              )}
-            </div>
-
-            <div className="space-y-1.5 border-t border-[#222225] p-2.5">
-              <div className="flex items-center justify-between font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                <span>Exports</span>
-                <span className="text-amber-500">{UNIT_META[displayUnit].label}</span>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  onClick={() =>
-                    activePointCloud &&
-                    void api.downloadExport(
-                      activePointCloud.id,
-                      "dxf",
-                      activeAnnotatorId,
-                      fnameBase,
-                      displayUnit
-                    )
-                  }
-                  className="flex items-center justify-center gap-1.5 rounded-sm bg-amber-600 py-1.5 font-mono text-[11px] font-semibold text-black hover:bg-amber-500"
-                >
-                  <Download className="h-3.5 w-3.5" /> DXF ({unitShort})
-                </button>
-                <button
-                  onClick={() =>
-                    activePointCloud &&
-                    void api.downloadExport(
-                      activePointCloud.id,
-                      "geojson",
-                      activeAnnotatorId,
-                      fnameBase,
-                      displayUnit
-                    )
-                  }
-                  className="flex items-center justify-center gap-1.5 rounded-sm border border-[#323238] bg-[#141416] py-1.5 font-mono text-[11px] text-zinc-200 hover:bg-[#1f1f23]"
-                >
-                  <Download className="h-3.5 w-3.5" /> GeoJSON
-                </button>
-                <button
-                  onClick={() =>
-                    activePointCloud &&
-                    void api.downloadExport(
-                      activePointCloud.id,
-                      "las",
-                      activeAnnotatorId,
-                      fnameBase,
-                      displayUnit
-                    )
-                  }
-                  className="flex items-center justify-center gap-1.5 rounded-sm border border-[#323238] bg-[#141416] py-1.5 font-mono text-[11px] text-zinc-200 hover:bg-[#1f1f23]"
-                >
-                  <Download className="h-3.5 w-3.5" /> LAS 1.4
-                </button>
-                <button
-                  onClick={() =>
-                    activePointCloud &&
-                    void api.downloadExport(
-                      activePointCloud.id,
-                      "hitl-corrections",
-                      activeAnnotatorId,
-                      fnameBase
-                    )
-                  }
-                  className="flex items-center justify-center gap-1.5 rounded-sm border border-[#323238] bg-[#141416] py-1.5 font-mono text-[11px] text-amber-400 hover:bg-[#1f1f23]"
-                >
-                  <Download className="h-3.5 w-3.5" /> HITL JSON
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* Tab 3: Multi-Annotator Consensus */}
-      {tab === "consensus" && (
-        <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3">
-          <div>
-            <label className="mb-1 flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-              <Users className="h-3.5 w-3.5 text-amber-500" /> Active Annotator Layer
             </label>
-            <select
-              value={activeAnnotatorId}
-              onChange={(e) => void setActiveAnnotator(e.target.value)}
-              className="w-full rounded-sm border border-[#323238] bg-[#111113] px-2.5 py-1.5 font-mono text-[11px] text-zinc-100 outline-none focus:border-amber-600"
+            <label className="flex cursor-pointer items-center justify-between text-[11px] text-zinc-300">
+              <span>Auto-Vectorize CAD Features</span>
+              <input type="checkbox" checked={runVectorization} onChange={(e) => setRunVectorization(e.target.checked)} className="accent-amber-600" />
+            </label>
+            <div className="grid grid-cols-3 gap-1.5 pt-1">
+              <button onClick={() => void handleRunInference()} disabled={!pcId || v.inference.running} className="col-span-2 flex items-center justify-center gap-1.5 rounded-sm bg-amber-600 py-2 font-mono text-[11px] font-semibold text-black hover:bg-amber-500 disabled:opacity-45">
+                {v.inference.running ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
+                {v.inference.running ? `${Math.round(v.inference.progress * 100)}%` : "Run Inference"}
+              </button>
+              <SmallBtn onClick={() => void handleRevectorize()} disabled={!pcId || revectorizing} title="Re-extract CAD vectors from current point labels">
+                {revectorizing ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />} Re-Vec
+              </SmallBtn>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                setGen8Busy(true);
+                try { await l.runGen8Extract(true); setTab("features"); }
+                finally { setGen8Busy(false); }
+              }}
+              disabled={!pcId || gen8Busy}
+              className="flex w-full items-center justify-center gap-1.5 rounded-sm border border-emerald-500/50 bg-emerald-500/15 py-2 font-mono text-[11px] font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25 disabled:opacity-45"
             >
-              {annotators.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name} ({a.role})
-                </option>
-              ))}
-              <option value="ai">Model Predictions Layer</option>
-            </select>
+              {gen8Busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+              Run Gen-8 PTv3+V3+ALTA
+            </button>
+            {v.inference.stage && (
+              <div className="rounded-sm border border-[#222225] bg-[#111113] p-2 font-mono text-[10px]">
+                <div className="flex justify-between text-amber-400"><span className="truncate">{v.inference.stage}</span><span>{Math.round(v.inference.progress * 100)}%</span></div>
+                <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-zinc-800"><div className="h-full bg-amber-500 transition-all" style={{ width: `${Math.round(v.inference.progress * 100)}%` }} /></div>
+              </div>
+            )}
           </div>
 
-          {consensus && (
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-1.5">
-                <div className="rounded-sm border border-[#222225] bg-[#111113] p-2.5">
-                  <div className="font-mono text-[10px] uppercase text-zinc-500">Cohen&apos;s Kappa</div>
-                  <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-zinc-100">
-                    {consensus.cohens_kappa.toFixed(3)}
-                  </div>
-                </div>
-                <div className="rounded-sm border border-[#222225] bg-[#111113] p-2.5">
-                  <div className="font-mono text-[10px] uppercase text-zinc-500">Agreement</div>
-                  <div className="mt-0.5 font-mono text-base font-bold tabular-nums text-emerald-400">
-                    {(consensus.agreement_rate * 100).toFixed(1)}%
-                  </div>
-                </div>
+          {v.inference.logs.length > 0 && (
+            <PanelSection title="Pipeline Log">
+              <div className="max-h-40 space-y-0.5 overflow-y-auto rounded-sm border border-[#222225] bg-black p-2 font-mono text-[9px] text-zinc-400">
+                {v.inference.logs.slice(-14).map((line, i) => <div key={i} className="truncate">{line}</div>)}
               </div>
+            </PanelSection>
+          )}
+        </div>
+      )}
 
-              <div className="rounded-sm border border-[#222225] bg-[#111113] p-2.5 text-xs">
-                <div className="flex justify-between font-mono text-[11px] text-zinc-400">
-                  <span>Conflicts:</span>
-                  <span className="tabular-nums text-rose-400">
-                    {formatNumber(consensus.disagreement_count)} pts
-                  </span>
-                </div>
-                <button
-                  onClick={() => setColorMode("consensus")}
-                  className="mt-2 w-full rounded-sm border border-[#323238] bg-[#18181b] py-1.5 font-mono text-[11px] font-medium text-rose-300 hover:border-rose-500/50"
-                >
-                  Show Disagreements in 3D
-                </button>
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                  Per-Class Agreement IoU
-                </div>
-                {Object.entries(consensus.per_class_iou).map(([name, iou]) => (
-                  <div key={name} className="space-y-0.5 font-mono text-[10px]">
-                    <div className="flex justify-between">
-                      <span className="text-zinc-300">{name}</span>
-                      <span className="tabular-nums text-amber-400">{(iou * 100).toFixed(1)}%</span>
-                    </div>
-                    <div className="h-1 overflow-hidden rounded-sm bg-[#18181b]">
-                      <div
-                        className="h-full bg-amber-600"
-                        style={{ width: `${Math.round(iou * 100)}%` }}
-                      />
-                    </div>
+      {tab === "features" && (
+        <div className="flex flex-1 flex-col overflow-hidden text-xs">
+          <div className="space-y-2 border-b border-[#222225] p-3">
+            {l.hitlSummary && (
+              <div className="grid grid-cols-4 gap-1 text-center font-mono text-[10px] tabular-nums">
+                {([["Total", l.hitlSummary.total, "text-zinc-100"], ["Approved", l.hitlSummary.approved, "text-emerald-400"], ["Edited", l.hitlSummary.corrected, "text-amber-400"], ["Manual", l.hitlSummary.manual, "text-cyan-400"]] as const).map(([lbl, val, cls]) => (
+                  <div key={lbl} className="rounded-sm border border-[#222225] bg-[#111113] py-1">
+                    <div className={cn("font-bold", cls)}>{val}</div>
+                    <div className="text-[9px] text-zinc-500">{lbl}</div>
                   </div>
                 ))}
               </div>
-
-              <div className="space-y-1.5 border-t border-[#222225] pt-2.5">
-                <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                  Resolve Conflicts
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    onClick={() => void resolveConsensus("accept_a")}
-                    className="rounded-sm border border-[#323238] bg-[#141416] py-1.5 font-mono text-[10px] text-zinc-200 hover:border-amber-600/60"
-                  >
-                    Accept Primary
-                  </button>
-                  <button
-                    onClick={() => void resolveConsensus("accept_b")}
-                    className="rounded-sm border border-[#323238] bg-[#141416] py-1.5 font-mono text-[10px] text-zinc-200 hover:border-amber-600/60"
-                  >
-                    Accept Secondary
-                  </button>
-                </div>
-              </div>
+            )}
+            <div className="flex flex-wrap gap-1">
+              <SmallBtn tone="amber" active={v.showAiGhost} onClick={() => v.setShowAiGhost(!v.showAiGhost)} title="Show pre-edit AI geometry ghost">
+                {v.showAiGhost ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />} AI Ghost
+              </SmallBtn>
+              <SmallBtn tone="cyan" onClick={() => void l.syncCadToLabels()} disabled={l.syncingLabels}><FolderSync className="h-3 w-3" /> {l.syncingLabels ? "Syncing..." : "Sync Labels"}</SmallBtn>
+              <SmallBtn onClick={() => void l.evaluateAllFits()} disabled={l.evaluatingFits}>{l.evaluatingFits ? <Loader2 className="h-3 w-3 animate-spin" /> : "Fit"}</SmallBtn>
+              <SmallBtn tone="cyan" active={v.showBoundingBoxes} onClick={v.toggleShowBoundingBoxes}>OBBs</SmallBtn>
+              <SmallBtn tone="amber" active={v.isolateSelectedCad} onClick={() => v.setIsolateSelectedCad(!v.isolateSelectedCad)}>Isolate</SmallBtn>
             </div>
+            {l.lastSyncResult && <div className="font-mono text-[10px] text-emerald-400">Synced {formatNumber(l.lastSyncResult.updated_points)} pts across {l.lastSyncResult.geometries_synced} CAD features</div>}
+            <div className="flex flex-wrap gap-1">
+              {CAD_CATS.map((cat) => (
+                <button key={String(cat.id)} onClick={() => v.setCadCategoryFilter(cat.id)} className={cn("rounded-sm border px-1.5 py-0.5 font-mono text-[9px] font-semibold", v.cadCategoryFilter === cat.id ? "border-amber-600 bg-amber-600/20 text-amber-300" : "border-[#222225] bg-[#111113] text-zinc-400")}>
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {selectedGeom && (
+            <div className="max-h-72 space-y-2 overflow-y-auto border-b border-[#222225] bg-[#0e0e12] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate font-semibold text-zinc-100">{selectedGeom.label}</span>
+                {selectedGeom.attributes?.fit && (
+                  <span className={cn("rounded-sm border px-1.5 py-0.5 font-mono text-[9px] font-semibold", fitGradeStyle(selectedGeom.attributes.fit.quality_grade).badgeClass)}>
+                    RMSE ±{formatError(selectedGeom.attributes.fit.rmse_3d_m, v.displayUnit)} ({(selectedGeom.attributes.fit.inlier_ratio * 100).toFixed(0)}%)
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 font-mono text-[9px]">
+                <span
+                  className={cn(
+                    "rounded-sm border px-1.5 py-0.5 font-semibold",
+                    selectedGeom.review_status === "approved"
+                      ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
+                      : selectedGeom.review_status === "corrected"
+                      ? "border-amber-500/50 bg-amber-500/15 text-amber-300"
+                      : "border-rose-500/40 bg-rose-500/10 text-rose-300"
+                  )}
+                >
+                  {selectedGeom.review_status === "approved"
+                    ? "Surveyor Verified"
+                    : selectedGeom.review_status === "corrected"
+                    ? "Surveyor Edited"
+                    : "AI Proposed — Uncertified"}
+                </span>
+                <span className="rounded-sm border border-[#25252b] bg-[#111115] px-1.5 py-0.5 text-zinc-400">
+                  {String(selectedGeom.attributes?.coordinate_frame || d.coordinateFrame || "Local SLAM (m)")}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1">
+                <SmallBtn tone="emerald" onClick={() => void l.approveGeometry(selectedGeom.id)}><Check className="h-3 w-3" /> Approve</SmallBtn>
+                <SmallBtn onClick={() => void l.revertGeometry(selectedGeom.id)}><RotateCcw className="h-3 w-3" /> Revert</SmallBtn>
+                <SmallBtn tone="cyan" onClick={() => void l.syncCadToLabels([selectedGeom.id])}><FolderSync className="h-3 w-3" /> Sync</SmallBtn>
+                <SmallBtn onClick={() => openProfileForGeometry(selectedGeom)}><Activity className="h-3 w-3" /> Profile</SmallBtn>
+                <SmallBtn tone="rose" onClick={() => void l.deleteGeometry(selectedGeom.id)}><Trash2 className="h-3 w-3" /></SmallBtn>
+              </div>
+              {selectedGeom.annotation_type === "polyline" && (
+                <div className="flex flex-wrap gap-1 pt-0.5">
+                  <SmallBtn tone="cyan" onClick={() => void l.snapSelectedGeometryCorners(false)} title="Lock curb vertices onto exact 2cm concrete corners via V3 dual-profile judge">
+                    Snap 2cm Corners
+                  </SmallBtn>
+                  <SmallBtn tone="amber" onClick={() => void l.snapSelectedGeometryCorners(true)} title="Snap TOC and derive coupled 15cm Back of Curb">
+                    Derive 15cm BOC
+                  </SmallBtn>
+                  <SmallBtn onClick={() => void l.smoothSelectedGeometry()}>Smooth</SmallBtn>
+                  <SmallBtn onClick={() => void l.simplifySelectedGeometry()}>Simplify</SmallBtn>
+                </div>
+              )}
+              {selectedGeom.geometry.vertices && (
+                <div className="space-y-1 font-mono text-[10px]">
+                  <div className="text-[9px] uppercase text-zinc-500">Vertices ({uShort})</div>
+                  {selectedGeom.geometry.vertices.slice(0, 12).map((pt, vi) => (
+                    <div key={vi} className={cn("grid grid-cols-[26px_1fr_1fr_1fr_20px] items-center gap-1 rounded-sm p-0.5", l.selectedVertexIndex === vi && "bg-amber-600/15")}>
+                      <button type="button" onClick={() => l.setSelectedVertexIndex(vi)} className="text-left text-amber-400">V{vi}</button>
+                      {[0, 1, 2].map((ax) => (
+                        <input
+                          key={ax} type="number" step="0.01" value={Number(pt[ax].toFixed(3))}
+                          onChange={(e) => { const nxt: [number, number, number] = [...pt]; nxt[ax] = parseFloat(e.target.value) || 0; l.moveGeometryVertexLocal(selectedGeom.id, vi, nxt); }}
+                          onBlur={() => void l.commitGeometryEdit(selectedGeom.id)}
+                          className="w-full rounded-sm border border-[#25252b] bg-black px-1 py-0.5 text-[10px] text-zinc-200 tabular-nums"
+                        />
+                      ))}
+                      <button type="button" onClick={() => void l.deleteGeometryVertex(selectedGeom.id, vi)} className="text-zinc-500 hover:text-rose-400" title="Delete vertex">×</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {selectedGeom.annotation_type === "obb" && selectedGeom.geometry.center && selectedGeom.geometry.size && (
+                <div className="grid grid-cols-2 gap-1 font-mono text-[10px]">
+                  {([
+                    ["CX", selectedGeom.geometry.center[0], (val: number) => l.moveGeometryObbLocal(selectedGeom.id, { center: [val, selectedGeom.geometry.center![1], selectedGeom.geometry.center![2]] })],
+                    ["CY", selectedGeom.geometry.center[1], (val: number) => l.moveGeometryObbLocal(selectedGeom.id, { center: [selectedGeom.geometry.center![0], val, selectedGeom.geometry.center![2]] })],
+                    ["CZ", selectedGeom.geometry.center[2], (val: number) => l.moveGeometryObbLocal(selectedGeom.id, { center: [selectedGeom.geometry.center![0], selectedGeom.geometry.center![1], val] })],
+                    ["Yaw°", ((selectedGeom.geometry.yaw || 0) * 180) / Math.PI, (val: number) => l.moveGeometryObbLocal(selectedGeom.id, { yaw: (val * Math.PI) / 180 })],
+                  ] as const).map(([lbl, num, onUpd]) => (
+                    <label key={lbl} className="flex items-center justify-between gap-1 rounded-sm border border-[#25252b] bg-black px-1.5 py-0.5">
+                      <span className="text-zinc-500">{lbl}</span>
+                      <input type="number" step="0.05" value={Number(num.toFixed(2))} onChange={(e) => onUpd(parseFloat(e.target.value) || 0)} onBlur={() => void l.commitGeometryEdit(selectedGeom.id)} className="w-16 bg-transparent text-right text-zinc-100 outline-none" />
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="flex-1 space-y-1 overflow-y-auto p-2">
+            {filteredGeoms.map((g) => {
+              const cls = findClassDef(l.classes, g.class_id);
+              const fColor = INSPECTOR_FEATURE_COLORS[String(g.geometry?.feature_type || "")] || cls?.hexColor || "#f59e0b";
+              return (
+                <button key={g.id} type="button" onClick={() => l.selectGeometry(g.id)} className={cn("flex w-full items-center justify-between rounded-sm border px-2 py-1.5 text-left transition-colors", g.id === l.selectedGeometryId ? "border-amber-600 bg-amber-600/10" : "border-[#1f1f24] bg-[#111113] hover:border-zinc-700")}>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-[2px]" style={{ backgroundColor: fColor }} />
+                    <span className="truncate font-medium text-zinc-100">{g.label}</span>
+                  </div>
+                  <span className="font-mono text-[9px] text-zinc-500">{g.review_status}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="grid grid-cols-2 gap-1 border-t border-[#222225] p-2.5">
+            {EXPORTS.map((ex) => (
+              <SmallBtn
+                key={ex.kind}
+                onClick={async () => {
+                  if (!pcId) return;
+                  if (!d.demoMode) {
+                    try { await api.downloadExport(pcId, ex.kind, l.activeAnnotatorId, v.displayUnit); return; }
+                    catch { /* fall through to client-side download */ }
+                  }
+                  const off = (v.activePointCloud?.offset || [0, 0, 0]) as [number, number, number];
+                  const scale = 1 / METERS_PER_UNIT[v.displayUnit];
+                  let text = "", mime = "text/plain", ext = "txt";
+                  if (ex.kind === "dxf") { text = exportGeometriesDxfClient(l.geometries, off, scale); mime = "application/dxf"; ext = "dxf"; }
+                  else if (ex.kind === "geojson") { text = exportGeometriesGeojsonClient(l.geometries, off, scale); mime = "application/geo+json"; ext = "geojson"; }
+                  else if (ex.kind === "hitl-corrections") { text = JSON.stringify({ point_cloud_id: pcId, coordinate_frame: d.coordinateFrame, records: l.geometries }, null, 2); mime = "application/json"; ext = "hitl.json"; }
+                  else { window.open("/demo/alta_survey_complete.dxf", "_blank"); return; }
+                  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+                  const a = document.createElement("a");
+                  a.href = url; a.download = `${v.activePointCloud?.name || pcId}.${ext}`; a.click();
+                  URL.revokeObjectURL(url);
+                }}
+                disabled={!pcId}
+              >
+                <Download className="h-3 w-3" /> {ex.label}
+              </SmallBtn>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {tab === "cluster" && (
+        <div className="flex-1 space-y-3 overflow-y-auto p-3 text-xs">
+          <PanelSection title="Unsupervised 3D Clustering">
+            <PillGroup items={[{ id: "dbscan" as const, label: "DBSCAN" }, { id: "kmeans" as const, label: "K-Means" }]} value={clustAlg} onChange={setClustAlg} activeClass="bg-violet-600/30 text-violet-200 border border-violet-500/50" />
+            {clusterSliders.map((sl) => <SliderRow key={sl.label} label={sl.label} valueLabel={sl.val} value={sl.v} min={sl.min} max={sl.max} step={sl.step} onChange={sl.set} accentClass="accent-violet-400" />)}
+            <label className="flex cursor-pointer items-center justify-between text-[11px] text-zinc-300">
+              <span>Exclude Ground / Road</span>
+              <input type="checkbox" checked={clustExcludeGround} onChange={(e) => setClustExcludeGround(e.target.checked)} className="accent-violet-500" />
+            </label>
+            <label className="flex cursor-pointer items-center justify-between text-[11px] text-zinc-300">
+              <span>Limit Box ROI Only</span>
+              <input type="checkbox" checked={clustUseLimitBox && Boolean(v.limitBox)} disabled={!v.limitBox} onChange={(e) => setClustUseLimitBox(e.target.checked)} className="accent-violet-500" />
+            </label>
+            <div className="flex gap-1.5 pt-1">
+              <button
+                onClick={() => void v.runPointCloudClustering({ algorithm: clustAlg, sensitivity: clustSensitivity, zWeight: clustZWeight, colorWeight: clustColorWeight, intensityWeight: clustIntensityWeight, excludeGround: clustExcludeGround, minClusterSize: clustMinPts, useLimitBox: clustUseLimitBox && Boolean(v.limitBox), annotatorId: l.activeAnnotatorId })}
+                disabled={!pcId || v.clusterLoading}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-sm bg-violet-600 py-1.5 font-mono text-[11px] font-semibold text-white hover:bg-violet-500 disabled:opacity-45"
+              >
+                {v.clusterLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />} Run Clustering
+              </button>
+              {v.clusterResult && <SmallBtn onClick={v.clearClusterResult}>Clear</SmallBtn>}
+            </div>
+            {v.clusterError && <div className="font-mono text-[10px] text-rose-400">{v.clusterError}</div>}
+          </PanelSection>
+          {v.clusterResult && (
+            <>
+              <div className="flex items-center justify-between font-mono text-[10px] text-zinc-400">
+                <span>{v.clusterResult.cluster_count} clusters ({formatNumber(v.clusterResult.clustered_points)} pts)</span>
+                <button type="button" onClick={() => v.setSelectedClusterIds(v.clusterResult!.clusters.map((c) => c.id))} className="text-violet-300 hover:underline">Select All</button>
+              </div>
+              <div className="max-h-56 space-y-1 overflow-y-auto">
+                {v.clusterResult.clusters.map((c) => (
+                  <div
+                    key={c.id}
+                    onClick={(e) => v.toggleClusterSelection(c.id, e.shiftKey || e.ctrlKey)}
+                    onDoubleClick={() => v.focusOnBounds([(c.bounds_min[0] + c.bounds_max[0]) * 0.5, (c.bounds_min[1] + c.bounds_max[1]) * 0.5, (c.bounds_min[2] + c.bounds_max[2]) * 0.5], Math.max(4, Math.hypot(c.bounds_max[0] - c.bounds_min[0], c.bounds_max[1] - c.bounds_min[1], c.bounds_max[2] - c.bounds_min[2])))}
+                    className={cn("flex cursor-pointer items-center justify-between rounded-sm border px-2 py-1 text-[11px]", v.selectedClusterIds.includes(c.id) ? "border-violet-500 bg-violet-500/15" : "border-[#222225] bg-[#111113]")}
+                  >
+                    <div className="flex items-center gap-2 truncate"><span className="h-2.5 w-2.5 shrink-0 rounded-[2px]" style={{ backgroundColor: c.color_hex }} /><span className="font-semibold">#{c.id} · {c.dominant_class}</span></div>
+                    <span className="font-mono text-[10px] text-zinc-400 tabular-nums">{formatNumber(c.point_count)}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="flex gap-1.5 border-t border-[#222225] pt-2">
+                <select value={clustAssignClass} onChange={(e) => setClustAssignClass(Number(e.target.value))} className="flex-1 rounded-sm border border-[#2e2e33] bg-[#111113] px-2 py-1 font-mono text-[10px]">
+                  {l.classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+                <SmallBtn tone="amber" active disabled={v.selectedClusterIds.length === 0} onClick={async () => { const n = await v.assignSelectedClustersToClass(clustAssignClass); setClustAssignMsg(`Assigned ${formatNumber(n)} pts`); setTimeout(() => setClustAssignMsg(null), 3000); }}>
+                  Assign ({v.selectedClusterIds.length})
+                </SmallBtn>
+              </div>
+              {clustAssignMsg && <div className="font-mono text-[10px] text-emerald-400">{clustAssignMsg}</div>}
+            </>
+          )}
+        </div>
+      )}
+
+      {tab === "consensus" && (
+        <div className="flex-1 space-y-3 overflow-y-auto p-3 text-xs">
+          <PanelSection title="Active Annotator Layer">
+            <select value={l.activeAnnotatorId} onChange={(e) => void l.setActiveAnnotator(e.target.value)} className="w-full rounded-sm border border-[#2e2e33] bg-[#111113] px-2 py-1.5 font-mono text-[11px]">
+              {l.annotators.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.role})</option>)}
+            </select>
+          </PanelSection>
+          {l.consensus && (
+            <PanelSection title="Inter-Annotator QA" right={<SmallBtn tone="amber" onClick={() => v.setColorMode("consensus")}>View Disagreements</SmallBtn>}>
+              <StatRow label="Cohen's Kappa" value={l.consensus.cohens_kappa.toFixed(3)} valueClass="text-emerald-400" />
+              <StatRow label="Agreement" value={`${(l.consensus.agreement_rate * 100).toFixed(1)}%`} />
+              <StatRow label="Conflicts" value={formatNumber(l.consensus.disagreement_count)} valueClass="text-amber-400" />
+              <div className="space-y-1 pt-2">
+                {Object.entries(l.consensus.per_class_iou).map(([name, iou]) => (
+                  <div key={name} className="space-y-0.5 font-mono text-[10px]">
+                    <div className="flex justify-between"><span className="text-zinc-400">{name}</span><span className="text-zinc-200">{(iou * 100).toFixed(0)}%</span></div>
+                    <div className="h-1 w-full rounded-full bg-zinc-800"><div className="h-full rounded-full bg-amber-500" style={{ width: `${Math.min(100, iou * 100)}%` }} /></div>
+                  </div>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 pt-2">
+                <SmallBtn tone="emerald" onClick={() => void l.resolveConsensus("accept_a")}>Accept {l.consensus.annotator_a?.name || "Primary"}</SmallBtn>
+                <SmallBtn tone="cyan" onClick={() => void l.resolveConsensus("accept_b")}>Accept {l.consensus.annotator_b?.name || "Secondary"}</SmallBtn>
+              </div>
+            </PanelSection>
           )}
         </div>
       )}

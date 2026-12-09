@@ -21,16 +21,11 @@ class JobEventHub:
 
     def get_stop_event(self, job_id: str) -> threading.Event:
         with self._lock:
-            ev = self._stop_events.get(job_id)
-            if ev is None:
-                ev = threading.Event()
-                self._stop_events[job_id] = ev
-            return ev
+            return self._stop_events.setdefault(job_id, threading.Event())
 
     def request_stop(self, job_id: str) -> None:
         with self._lock:
-            ev = self._stop_events.get(job_id)
-            if ev is not None:
+            if (ev := self._stop_events.get(job_id)) is not None:
                 ev.set()
 
     def subscribe(self, channel: str, loop: asyncio.AbstractEventLoop) -> asyncio.Queue:
@@ -41,7 +36,7 @@ class JobEventHub:
 
     def unsubscribe(self, channel: str, q: asyncio.Queue) -> None:
         with self._lock:
-            self._queues[channel] = [(lp, item) for (lp, item) in self._queues[channel] if item is not q]
+            self._queues[channel] = [(lp, item) for lp, item in self._queues[channel] if item is not q]
 
     def publish(self, channel: str, payload: Dict[str, Any]) -> None:
         with self._lock:
