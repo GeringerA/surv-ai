@@ -95,7 +95,7 @@ export const POINT_CLOUD_VERTEX_SHADER = /* glsl */ `
       return;
     }
 
-    if (uColorMode == 0) vColor = aRgb;
+    if (uColorMode == 0) vColor = min(vec3(1.0), pow(max(aRgb, vec3(0.001)), vec3(0.84)) * 1.16);
     else if (uColorMode == 1) vColor = turboColormap((position.z - uMinZ) / max(0.5, uMaxZ - uMinZ));
     else if (uColorMode == 2) vColor = infernoColormap(aIntensity);
     else if (uColorMode == 3) vColor = uClassPalette[cid];
@@ -147,16 +147,19 @@ export const POINT_CLOUD_VERTEX_SHADER = /* glsl */ `
     vec4 mvPosition = modelViewMatrix * vec4(renderPos, 1.0);
     gl_Position = projectionMatrix * mvPosition;
 
-    float maxPt = uHyperZoom == 1 ? 22.0 : (uCrispMode == 1 ? 6.5 : 10.0);
+    float maxPt = uHyperZoom == 1 ? 8.5 : (uCrispMode == 1 ? 6.5 : 10.0);
     if (uCrispMode == 1 && uHyperZoom == 0) {
       vPtSize = clamp(uPointSize * uPixelRatio * uLodSizeBoost * 0.65, 1.0, maxPt);
     } else if (uIsOrtho == 1) {
       float zb = uHyperZoom == 1 ? (1.0 + clamp((uOrthoZoom - 10.0) * 0.015, 0.0, 1.1)) : 1.0;
       vPtSize = clamp(uPointSize * uPixelRatio * uLodSizeBoost * (0.45 + sqrt(max(1.0, uOrthoZoom)) * 0.14) * zb, 1.2, maxPt);
+    } else if (uHyperZoom == 1) {
+      float dist = max(1.0, -mvPosition.z);
+      float raw = (uPointSize * uPixelRatio * uLodSizeBoost * 13.5) / pow(dist, 0.72);
+      vPtSize = clamp(raw, 3.4, maxPt);
     } else {
       float dist = max(0.008, -mvPosition.z);
       float raw = (uPointSize * uPixelRatio * uLodSizeBoost * 9.5) / pow(dist, 0.72);
-      if (uHyperZoom == 1 && dist < 2.5) raw *= 1.0 + ((2.5 - dist) / 2.5) * 1.1;
       vPtSize = clamp(raw, 1.2, maxPt);
     }
     if (aMagic > 0.5 && aMagic < 1.5) vPtSize = min(maxPt, vPtSize + 1.8);
@@ -178,8 +181,8 @@ export const POINT_CLOUD_FRAGMENT_SHADER = /* glsl */ `
     vec2 coord = gl_PointCoord - vec2(0.5);
     float r2 = dot(coord, coord);
     if (r2 > 0.25) discard;
-    float shade = (vHyperZoom > 0.5 && vPtSize > 4.0) ? (1.0 - r2 * 0.55) : (1.0 - r2 * 0.35);
-    float rim = smoothstep(0.08, 0.25, r2) * 0.16;
+    float shade = (vHyperZoom > 0.5 && vPtSize > 4.0) ? (1.0 - r2 * 0.25) : (1.0 - r2 * 0.20);
+    float rim = smoothstep(0.14, 0.25, r2) * 0.08;
     gl_FragColor = vec4(vColor * (shade - rim), 1.0);
   }
 `;

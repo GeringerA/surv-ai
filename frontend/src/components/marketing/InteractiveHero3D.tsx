@@ -5,38 +5,33 @@ import * as THREE from "three";
 import { Canvas } from "@react-three/fiber";
 import { Line, OrbitControls } from "@react-three/drei";
 import Link from "next/link";
-import { ArrowUpRight, Compass, Pause, Play } from "lucide-react";
+import { ArrowUpRight, Pause, Play } from "lucide-react";
 
 import { buildPointCloudShaderArgs } from "@/components/canvas/PointCloudShaders";
 import { CLASS_DEFINITIONS, MAX_CLASSES } from "@/lib/classes";
 import { DemoTileId, loadDemoBundle, LoadedDemoBundle } from "@/lib/demoLoader";
-import { DEFAULT_SURVEY_UNIT, formatCoord, formatDetailLength, SURVEY_UNIT_ORDER, SurveyUnit, UNIT_META } from "@/lib/units";
+import { DEFAULT_SURVEY_UNIT, formatCoord, SURVEY_UNIT_ORDER, SurveyUnit, UNIT_META } from "@/lib/units";
 
 if (typeof window !== "undefined") {
   THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 }
 
 const LAYER_COLORS: Record<string, string> = {
-  top_of_curb: "#10b981",
-  back_of_curb: "#d946ef",
-  curb_flowline: "#38bdf8",
   edge_of_pavement: "#f59e0b",
-  road_centerline: "#facc15",
-  driveway: "#fb923c",
-  contour_major: "#ef4444",
-  contour_minor: "#94a3b8",
-  tree_canopy: "#4ade80",
+  curb_flowline: "#38bdf8",
+  top_of_curb: "#10b981",
+  back_of_curb: "#e879f9",
 };
 
-type LayerToggleKey = "EOP" | "FL" | "TOC" | "BOC" | "ALTA";
-type HeroColorMode = "rgb" | "relief" | "classification";
+type LayerToggleKey = "EOP" | "FL" | "TOC" | "BOC";
+type HeroColorMode = "rgb" | "relief";
 
-function featureGroup(ftype: string): LayerToggleKey {
+function featureGroup(ftype: string): LayerToggleKey | null {
   if (ftype === "edge_of_pavement") return "EOP";
   if (ftype === "curb_flowline") return "FL";
   if (ftype === "top_of_curb") return "TOC";
   if (ftype === "back_of_curb") return "BOC";
-  return "ALTA";
+  return null;
 }
 
 class WebGLErrorBoundary extends Component<{ fallback: React.ReactNode; children: React.ReactNode }, { err: boolean }> {
@@ -85,12 +80,12 @@ function HeroScene({
   useEffect(() => {
     const mat = materialRef.current;
     if (!mat) return;
-    mat.uniforms.uColorMode.value = colorMode === "rgb" ? 0 : colorMode === "relief" ? 7 : 3;
+    mat.uniforms.uColorMode.value = colorMode === "rgb" ? 0 : 7;
     mat.uniforms.uMinZ.value = bundle.cloud.minZ;
     mat.uniforms.uMaxZ.value = bundle.cloud.maxZ;
-    mat.uniforms.uPointSize.value = 2.6;
-    mat.uniforms.uCrispMode.value = 1;
-    mat.uniforms.uHyperZoom.value = 0;
+    mat.uniforms.uPointSize.value = 3.6;
+    mat.uniforms.uCrispMode.value = 0;
+    mat.uniforms.uHyperZoom.value = 1;
     mat.uniforms.uCloudDim.value = 1.0;
     mat.uniforms.uLabelOverlay.value = 0.0;
     const visArr = mat.uniforms.uClassVisible.value as number[];
@@ -106,14 +101,14 @@ function HeroScene({
     () =>
       bundle.geometries.filter((g) => {
         const grp = featureGroup(String(g.geometry?.feature_type || ""));
-        return layers[grp] && (g.geometry?.vertices?.length ?? 0) >= 2;
+        return grp !== null && layers[grp] && (g.geometry?.vertices?.length ?? 0) >= 2;
       }),
     [bundle, layers]
   );
 
   return (
     <>
-      <color attach="background" args={["#07090d"]} />
+      <color attach="background" args={["#090d14"]} />
       <points
         geometry={geometry}
         frustumCulled={false}
@@ -128,18 +123,13 @@ function HeroScene({
       {visibleGeoms.map((g) => {
         const ftype = String(g.geometry?.feature_type || "");
         const verts = g.geometry.vertices!;
-        const color = LAYER_COLORS[ftype] || "#f59e0b";
-        const isCurb = ["top_of_curb", "back_of_curb", "curb_flowline", "edge_of_pavement"].includes(ftype);
-        const pts = g.annotation_type === "polygon" ? [...verts, verts[0]] : verts;
+        const color = LAYER_COLORS[ftype] || "#10b981";
         return (
           <Line
             key={g.id}
-            points={pts}
+            points={verts}
             color={color}
-            lineWidth={isCurb ? 2.6 : 1.5}
-            dashed={ftype === "contour_minor"}
-            dashSize={0.4}
-            gapSize={0.25}
+            lineWidth={2.75}
             depthTest={false}
             renderOrder={10}
           />
@@ -148,13 +138,13 @@ function HeroScene({
 
       <OrbitControls
         makeDefault
-        target={[0, 0, 0.25]}
+        target={[0.0, 0.2, 0.2]}
         autoRotate={autoOrbit}
-        autoRotateSpeed={0.55}
+        autoRotateSpeed={0.45}
         enableDamping
         dampingFactor={0.07}
-        minDistance={2.5}
-        maxDistance={34}
+        minDistance={3.0}
+        maxDistance={26}
         onStart={onPauseOrbit}
       />
     </>
@@ -174,14 +164,12 @@ export function InteractiveHero3D() {
     FL: true,
     TOC: true,
     BOC: true,
-    ALTA: true,
   });
 
   useEffect(() => {
     try {
       const c = document.createElement("canvas");
-      const ok = Boolean(c.getContext("webgl2") || c.getContext("webgl"));
-      setWebglSupported(ok);
+      setWebglSupported(Boolean(c.getContext("webgl2") || c.getContext("webgl")));
     } catch {
       setWebglSupported(false);
     }
@@ -195,71 +183,67 @@ export function InteractiveHero3D() {
     return () => { alive = false; };
   }, [tileId]);
 
-  const fallbackImg = (
-    <div className="relative flex h-full w-full items-center justify-center bg-[#07090d]">
-      <img src="/demo/X_NW_02_hero.png" alt="SURV.AI Gen-8 3D curb extraction preview" className="h-full w-full object-cover opacity-90" />
-      <div className="absolute bottom-3 left-3 rounded border border-white/10 bg-black/80 px-2.5 py-1 font-mono text-[11px] text-zinc-300">
-        Static preview render · Launch Studio for full WebGL2 view
-      </div>
+  const uShort = UNIT_META[unit].short;
+  const toggleLayer = (k: LayerToggleKey) => setLayers((prev) => ({ ...prev, [k]: !prev[k] }));
+
+  const fallbackView = (
+    <div className="flex h-full w-full items-center justify-center bg-[#090d14] font-mono text-xs text-zinc-400">
+      WebGL2 viewport unavailable — open Interactive 3D Studio to inspect locally.
     </div>
   );
 
-  const toggleLayer = (k: LayerToggleKey) => setLayers((prev) => ({ ...prev, [k]: !prev[k] }));
-  const uShort = UNIT_META[unit].short;
-  const revealM = tileId === "x_nw_02" ? 0.139 : 0.152;
-  const headM = tileId === "x_nw_02" ? 0.148 : 0.156;
-  const curbMetrics = `${formatDetailLength(revealM, unit)} reveal · ${formatDetailLength(headM, unit)} head`;
-
   return (
-    <div className="relative flex h-[470px] w-full flex-col overflow-hidden rounded-xl border border-white/[0.1] bg-[#07090d] shadow-[0_24px_80px_rgba(0,0,0,0.65)] lg:h-[540px]">
-      {/* Top Floating Instrument Bar */}
-      <div className="z-20 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] bg-[#0a0d13]/90 px-3 py-2 backdrop-blur-md">
-        <div className="flex items-center gap-1.5 font-mono text-[11px]">
+    <div className="relative flex h-[500px] w-full flex-col overflow-hidden rounded-2xl border border-white/[0.1] bg-[#090d14] shadow-[0_28px_90px_rgba(0,0,0,0.72)] lg:h-[580px]">
+      {/* Minimal Mach9-style Header Bar */}
+      <div className="z-20 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] bg-[#0b1018]/90 px-4 py-2.5 backdrop-blur-md">
+        <div className="flex items-center gap-2 font-mono text-[11px]">
           <span className="inline-flex h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
-          <span className="font-semibold text-zinc-200">GX1 LIVE SCENE</span>
-          <div className="ml-1 flex rounded border border-white/10 bg-black/50 p-0.5">
-            {(["x_nw_02", "v_w_03"] as const).map((tid) => (
+          <div className="flex rounded-md border border-white/10 bg-black/50 p-0.5">
+            {([
+              ["x_nw_02", "Urban Median"],
+              ["v_w_03", "Arterial Corridor"],
+            ] as const).map(([tid, label]) => (
               <button
                 key={tid}
                 type="button"
                 onClick={() => setTileId(tid)}
-                className={`rounded px-2 py-0.5 text-[10px] font-semibold uppercase transition-colors ${
-                  tileId === tid ? "bg-emerald-500 text-black" : "text-zinc-400 hover:text-white"
+                className={`rounded px-2.5 py-1 text-[10px] font-semibold transition-colors ${
+                  tileId === tid ? "bg-emerald-400 text-black" : "text-zinc-400 hover:text-white"
                 }`}
               >
-                {tid}
+                {label}
               </button>
             ))}
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
-          <div className="flex rounded border border-white/10 bg-black/50 p-0.5" title="Display linear units (International Foot → US Survey Foot → Metric)">
+          <div className="flex rounded-md border border-white/10 bg-black/50 p-0.5" title="Display units: ft → sft → m">
             {SURVEY_UNIT_ORDER.map((u) => (
               <button
                 key={u}
                 type="button"
                 onClick={() => setUnit(u)}
                 title={UNIT_META[u].tooltip}
-                className={`rounded px-1.5 py-0.5 font-semibold transition-colors ${
-                  unit === u ? "bg-amber-500 text-black" : "text-zinc-400 hover:text-white"
+                className={`rounded px-2 py-1 font-semibold transition-colors ${
+                  unit === u ? "bg-amber-400 text-black" : "text-zinc-400 hover:text-white"
                 }`}
               >
                 {UNIT_META[u].short}
               </button>
             ))}
           </div>
-          <div className="flex rounded border border-white/10 bg-black/50 p-0.5">
+
+          <div className="flex rounded-md border border-white/10 bg-black/50 p-0.5">
             {([
-              ["rgb", "RGB"],
+              ["rgb", "True Color"],
               ["relief", "Relief"],
-              ["classification", "Class"],
             ] as const).map(([m, lbl]) => (
               <button
                 key={m}
                 type="button"
                 onClick={() => setColorMode(m)}
-                className={`rounded px-2 py-0.5 font-semibold transition-colors ${
+                className={`rounded px-2 py-1 font-semibold transition-colors ${
                   colorMode === m ? "bg-cyan-500/25 text-cyan-300" : "text-zinc-400 hover:text-white"
                 }`}
               >
@@ -271,8 +255,7 @@ export function InteractiveHero3D() {
           <button
             type="button"
             onClick={() => setAutoOrbit((v) => !v)}
-            className="flex items-center gap-1 rounded border border-white/10 bg-black/50 px-2 py-1 text-zinc-300 hover:border-white/25"
-            title="Toggle auto-orbit"
+            className="flex items-center gap-1 rounded-md border border-white/10 bg-black/50 px-2.5 py-1 text-zinc-300 hover:border-white/25"
           >
             {autoOrbit ? <Pause className="h-3 w-3 text-amber-400" /> : <Play className="h-3 w-3 text-emerald-400" />}
             <span>Orbit</span>
@@ -280,26 +263,26 @@ export function InteractiveHero3D() {
 
           <Link
             href={`/studio?demo=${tileId}`}
-            className="flex items-center gap-1 rounded bg-white px-2.5 py-1 font-semibold text-black transition-colors hover:bg-emerald-300"
+            className="flex items-center gap-1 rounded-md bg-white px-3 py-1 font-semibold text-black transition-colors hover:bg-emerald-300"
           >
-            Inspect in Studio <ArrowUpRight className="h-3 w-3" />
+            Open Studio <ArrowUpRight className="h-3 w-3" />
           </Link>
         </div>
       </div>
 
-      {/* Interactive 3D Viewport */}
+      {/* Dense Solid 3D Canvas */}
       <div className="relative flex-1">
         {!webglSupported ? (
-          fallbackImg
+          fallbackView
         ) : !bundle ? (
           <div className="flex h-full items-center justify-center font-mono text-xs text-zinc-400">
-            Loading 42,800-point WebGL2 tile ({tileId.toUpperCase()})...
+            Streaming 200,000-point 3D corridor...
           </div>
         ) : (
-          <WebGLErrorBoundary fallback={fallbackImg}>
+          <WebGLErrorBoundary fallback={fallbackView}>
             <Canvas
               dpr={[1, 2]}
-              camera={{ position: [9.5, -10.5, 6.2], fov: 42, near: 0.1, far: 250, up: [0, 0, 1] }}
+              camera={{ position: [6.8, -8.2, 5.2], fov: 38, near: 0.1, far: 250, up: [0, 0, 1] }}
               gl={{ antialias: true, powerPreference: "high-performance" }}
             >
               <HeroScene
@@ -314,37 +297,26 @@ export function InteractiveHero3D() {
           </WebGLErrorBoundary>
         )}
 
-        {/* Inset 1:1 Curb Readout & Hover Telemetry */}
-        <div className="pointer-events-none absolute top-3 left-3 flex flex-col gap-1.5">
-          <div className="rounded border border-white/10 bg-[#080b10]/85 px-2.5 py-1.5 font-mono text-[10px] backdrop-blur-md">
-            <div className="flex items-center gap-1.5 text-zinc-400">
-              <Compass className="h-3 w-3 text-cyan-400" />
-              <span>Local SLAM ({uShort}) · Drag to Orbit · Scroll to Zoom</span>
-            </div>
-            <div className="mt-0.5 text-zinc-200 tabular-nums">
-              {hoverPt
-                ? `X ${formatCoord(hoverPt[0], unit, 2)}  Y ${formatCoord(hoverPt[1], unit, 2)}  Z ${formatCoord(hoverPt[2], unit, 2)} ${uShort}`
-                : `${bundle ? bundle.pointCloud.point_count.toLocaleString() : "42,795"} pts · ${bundle ? bundle.geometries.length : 25} CAD breaklines`}
-            </div>
+        {/* Top-left coordinate & surface readout */}
+        <div className="pointer-events-none absolute top-3 left-3 rounded-lg border border-white/10 bg-[#090d14]/80 px-3 py-1.5 font-mono text-[10px] backdrop-blur-md">
+          <div className="text-zinc-400">Drag to Orbit · Scroll to Zoom · {uShort}</div>
+          <div className="mt-0.5 text-zinc-100 tabular-nums">
+            {hoverPt
+              ? `X ${formatCoord(hoverPt[0], unit, 2)}  Y ${formatCoord(hoverPt[1], unit, 2)}  Z ${formatCoord(hoverPt[2], unit, 2)} ${uShort}`
+              : `${bundle ? bundle.pointCloud.point_count.toLocaleString() : "200,000"} pts · Solid Surface Splat`}
           </div>
-        </div>
-
-        <div className="pointer-events-none absolute right-3 bottom-3 rounded border border-emerald-500/30 bg-[#080b10]/90 px-2.5 py-1.5 font-mono text-[10px] backdrop-blur-md">
-          <div className="text-[9px] uppercase tracking-wider text-zinc-400">Cross-Section Geometry (Gen-8 V3)</div>
-          <div className="font-semibold text-emerald-300 tabular-nums">{curbMetrics}</div>
         </div>
       </div>
 
-      {/* Bottom Breakline Toggles Bar */}
-      <div className="z-20 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] bg-[#0a0d13]/95 px-3 py-2 font-mono text-[10px]">
+      {/* Clean Bottom CAD Layer Bar */}
+      <div className="z-20 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] bg-[#0b1018]/95 px-4 py-2 font-mono text-[10px]">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-zinc-500">LAYERS:</span>
+          <span className="mr-1 text-zinc-500">CAD LAYERS:</span>
           {([
             ["EOP", "EOP", "#f59e0b"],
             ["FL", "Flowline", "#38bdf8"],
-            ["TOC", "Top Curb", "#10b981"],
-            ["BOC", "Back Curb", "#d946ef"],
-            ["ALTA", "ALTA / Contours", "#fb923c"],
+            ["TOC", "Top of Curb", "#10b981"],
+            ["BOC", "Back of Curb", "#e879f9"],
           ] as const).map(([key, label, hex]) => (
             <button
               key={key}
@@ -359,7 +331,7 @@ export function InteractiveHero3D() {
             </button>
           ))}
         </div>
-        <span className="text-[9px] text-rose-300/90">AI Proposed — Uncertified · Edit in Studio</span>
+        <span className="text-[10px] text-zinc-400">Automated 3D Extraction · Civil 3D / DXF Ready</span>
       </div>
     </div>
   );

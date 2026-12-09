@@ -6,13 +6,14 @@ export interface DemoRawPayload {
   id: string;
   name: string;
   tile_id: string;
-  coordinate_frame: string;
-  provenance_banner: string;
+  coordinate_frame?: string;
+  provenance_banner?: string;
   offset: [number, number, number];
   bounds_min: [number, number, number];
   bounds_max: [number, number, number];
   point_count: number;
-  points: number[][];
+  points?: number[][];
+  points_bin?: string;
   geometries: GeometricAnnotationDTO[];
 }
 
@@ -27,8 +28,92 @@ export interface LoadedDemoBundle {
 
 const DEMO_CACHE = new Map<DemoTileId, Promise<LoadedDemoBundle>>();
 
+export function parseSrvdBinary(
+  buffer: ArrayBuffer,
+  raw: DemoRawPayload,
+  tileId: DemoTileId
+): LoadedDemoBundle {
+  const dv = new DataView(buffer);
+  if (
+    dv.getUint8(0) !== 0x53 ||
+    dv.getUint8(1) !== 0x52 ||
+    dv.getUint8(2) !== 0x56 ||
+    dv.getUint8(3) !== 0x44
+  ) {
+    throw new Error("Invalid SRVD demo binary header");
+  }
+  const n = dv.getUint32(4, true);
+  const minX = dv.getFloat32(8, true), minY = dv.getFloat32(12, true), minZ = dv.getFloat32(16, true);
+  const maxX = dv.getFloat32(20, true), maxY = dv.getFloat32(24, true), maxZ = dv.getFloat32(28, true);
+  const spanX = Math.max(1e-3, maxX - minX) / 65535.0;
+  const spanY = Math.max(1e-3, maxY - minY) / 65535.0;
+  const spanZ = Math.max(1e-3, maxZ - minZ) / 65535.0;
+
+  const positions = new Float32Array(n * 3);
+  const rgb = new Uint8Array(n * 3);
+  const intensity = new Float32Array(n);
+  const classification = new Uint8Array(n);
+  const confidence = new Float32Array(n);
+  const disagreement = new Uint8Array(n);
+
+  let off = 32;
+  for (let i = 0; i < n; i++) {
+    const o = i * 3;
+    positions[o] = minX + dv.getUint16(off, true) * spanX;
+    positions[o + 1] = minY + dv.getUint16(off + 2, true) * spanY;
+    positions[o + 2] = minZ + dv.getUint16(off + 4, true) * spanZ;
+    rgb[o] = dv.getUint8(off + 6);
+    rgb[o + 1] = dv.getUint8(off + 7);
+    rgb[o + 2] = dv.getUint8(off + 8);
+    const cid = dv.getUint8(off + 9);
+    classification[i] = cid;
+    intensity[i] = 0.65;
+    confidence[i] = cid === 3 ? 0.94 : 0.9;
+    off += 10;
+  }
+
+  const pointCloud: PointCloudDTO = {
+    id: raw.id,
+    project_id: "demo-gx1-project",
+    name: raw.name,
+    filename: `${tileId}_dense.bin`,
+    point_count: n,
+    offset: raw.offset,
+    bounds_min: [minX, minY, minZ],
+    bounds_max: [maxX, maxY, maxZ],
+    has_labels: true,
+    has_rgb: true,
+    has_intensity: true,
+    raw_point_count: n,
+    created_at: "2026-12-08T19:00:00Z",
+  } as PointCloudDTO;
+
+  const cloud: ParsedPointCloud = {
+    pointCount: n,
+    hasConsensus: false,
+    minZ,
+    maxZ,
+    positions,
+    rgb,
+    intensity,
+    classification,
+    confidence,
+    disagreement,
+  };
+
+  return {
+    tileId,
+    pointCloud,
+    cloud,
+    geometries: raw.geometries || [],
+    coordinateFrame: raw.coordinate_frame || "Local SLAM",
+    provenanceBanner: raw.provenance_banner || "SURV.AI Automated 3D Vectorization",
+  };
+}
+
 export function parseDemoPayload(raw: DemoRawPayload, tileId: DemoTileId): LoadedDemoBundle {
-  const n = raw.points.length;
+  const pts = raw.points || [];
+  const n = pts.length;
   const positions = new Float32Array(n * 3);
   const rgb = new Uint8Array(n * 3);
   const intensity = new Float32Array(n);
@@ -38,12 +123,12 @@ export function parseDemoPayload(raw: DemoRawPayload, tileId: DemoTileId): Loade
 
   let maxInt = 255;
   for (let i = 0; i < n; i++) {
-    const val = raw.points[i][6] ?? 128;
+    const val = pts[i][6] ?? 128;
     if (val > maxInt) maxInt = val;
   }
 
   for (let i = 0; i < n; i++) {
-    const p = raw.points[i];
+    const p = pts[i];
     const o = i * 3;
     positions[o] = p[0];
     positions[o + 1] = p[1];
@@ -92,8 +177,8 @@ export function parseDemoPayload(raw: DemoRawPayload, tileId: DemoTileId): Loade
     pointCloud,
     cloud,
     geometries: raw.geometries || [],
-    coordinateFrame: raw.coordinate_frame || "Local SLAM (m)",
-    provenanceBanner: raw.provenance_banner || "AI Proposed — Uncertified (requires surveyor verification)",
+    coordinateFrame: raw.coordinate_frame || "Local SLAM",
+    provenanceBanner: raw.provenance_banner || "SURV.AI Automated 3D Vectorization",
   };
 }
 
@@ -104,6 +189,11 @@ export async function loadDemoBundle(tileId: DemoTileId = "x_nw_02"): Promise<Lo
     const res = await fetch(`/demo/${tileId}_demo.json`);
     if (!res.ok) throw new Error(`Failed to load demo tile ${tileId}: ${res.status}`);
     const raw = (await res.json()) as DemoRawPayload;
+    if (raw.points_bin) {
+      const binRes = await fetch(raw.points_bin);
+      if (!binRes.ok) throw new Error(`Failed to load demo binary ${raw.points_bin}: ${binRes.status}`);
+      return parseSrvdBinary(await binRes.arrayBuffer(), raw, tileId);
+    }
     return parseDemoPayload(raw, tileId);
   })();
   DEMO_CACHE.set(tileId, promise);

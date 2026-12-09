@@ -377,10 +377,10 @@ export function RightInspector() {
                   )}
                 >
                   {selectedGeom.review_status === "approved"
-                    ? "Surveyor Verified"
+                    ? "Verified"
                     : selectedGeom.review_status === "corrected"
-                    ? "Surveyor Edited"
-                    : "AI Proposed — Uncertified"}
+                    ? "Edited"
+                    : "Needs Review"}
                 </span>
                 <span className="rounded-sm border border-[#25252b] bg-[#111115] px-1.5 py-0.5 text-zinc-400">
                   Local SLAM ({uShort})

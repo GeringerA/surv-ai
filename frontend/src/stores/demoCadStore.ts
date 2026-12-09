@@ -57,6 +57,10 @@ export const useDemoCadStore = create<DemoCadState>((set) => ({
       spatialIndex,
       loadingCloud: false,
       colorMode: prevColorMode,
+      crispPointMode: false,
+      hyperZoomSplat: true,
+      labelOverlayEnabled: false,
+      pointSize: 3.1,
       clipZRange: [Math.floor(bundle.cloud.minZ - 1), Math.ceil(bundle.cloud.maxZ + 1)],
     });
     const geoms = bundle.geometries;
