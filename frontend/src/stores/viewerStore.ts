@@ -105,23 +105,24 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
     const saved = typeof window !== "undefined" ? window.localStorage.getItem("survai_unit") : null;
     if (saved === "m" || saved === "us_ft" || saved === "intl_ft") set({ displayUnit: saved });
     const reqDemo = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("demo") : null;
-    if (reqDemo === "x_nw_02" || reqDemo === "v_w_03" || shouldUseStaticDemoOnly()) {
-      await (await import("@/stores/demoCadStore")).useDemoCadStore.getState().switchDemoTile(reqDemo === "v_w_03" ? "v_w_03" : "x_nw_02");
+    if (reqDemo === "co_intersection" || reqDemo === "x_nw_02" || reqDemo === "v_w_03" || shouldUseStaticDemoOnly()) {
+      const pick = reqDemo === "v_w_03" || reqDemo === "x_nw_02" || reqDemo === "co_intersection" ? reqDemo : "co_intersection";
+      await (await import("@/stores/demoCadStore")).useDemoCadStore.getState().switchDemoTile(pick);
       return;
     }
     try {
       const projects = await api.listProjects();
       if (projects.length === 0) {
-        await (await import("@/stores/demoCadStore")).useDemoCadStore.getState().switchDemoTile("x_nw_02");
+        await (await import("@/stores/demoCadStore")).useDemoCadStore.getState().switchDemoTile("co_intersection");
         return;
       }
       const activeProjectId = projects[0].id, pointClouds = await api.listPointClouds(activeProjectId);
       set({ projects, activeProjectId, pointClouds });
       const target = (preferredPcId && pointClouds.find((p) => p.id === preferredPcId)) || pointClouds[0];
       if (target) await get().selectPointCloud(target.id, "lead-surveyor");
-      else await (await import("@/stores/demoCadStore")).useDemoCadStore.getState().switchDemoTile("x_nw_02");
+      else await (await import("@/stores/demoCadStore")).useDemoCadStore.getState().switchDemoTile("co_intersection");
     } catch {
-      await (await import("@/stores/demoCadStore")).useDemoCadStore.getState().switchDemoTile("x_nw_02");
+      await (await import("@/stores/demoCadStore")).useDemoCadStore.getState().switchDemoTile("co_intersection");
     }
   },
 

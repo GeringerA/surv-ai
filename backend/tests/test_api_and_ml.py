@@ -1293,3 +1293,145 @@ def test_custom_classes_crud_and_labeling():
             if row:
                 db.delete(row)
             db.commit()
+
+
+def test_paint_markings_extraction():
+    from app.ml.vectorization.paint_extractor import extract_paint_markings
+
+    rng = np.random.default_rng(7)
+    # Dense 26m x 14m flat asphalt sheet
+    xs = np.linspace(-13.0, 13.0, 260)
+    ys = np.linspace(-7.0, 7.0, 140)
+    gx, gy = np.meshgrid(xs, ys)
+    x = gx.ravel()
+    y = gy.ravel()
+    z = rng.normal(0.0, 0.004, size=x.shape)
+    xyz = np.column_stack([x, y, z]).astype(np.float32)
+    rgb = np.full((len(xyz), 3), 65.0, dtype=np.float32)
+    inten = np.full(len(xyz), 10.0, dtype=np.float32)
+
+    # 1) Continuous yellow centerline along y = 0.0 (x in [-11, -1])
+    y_m = (np.abs(y) <= 0.09) & (x >= -11.0) & (x <= -1.0)
+    rgb[y_m] = [235.0, 200.0, 40.0]
+    inten[y_m] = 65.0
+
+    # 2) Dashed white lane stripe along y = +3.2 (two 3m dashes)
+    w_m = (np.abs(y - 3.2) <= 0.09) & (((x >= -11.0) & (x <= -8.0)) | ((x >= -5.5) & (x <= -2.5)))
+    rgb[w_m] = [238.0, 240.0, 244.0]
+    inten[w_m] = 85.0
+
+    # 3) Stop bar across right lane (x = 0.0, y in [-4.5, -0.5], 0.45m wide)
+    sb_m = (np.abs(x - 0.0) <= 0.22) & (y >= -4.5) & (y <= -0.5)
+    rgb[sb_m] = [238.0, 240.0, 244.0]
+    inten[sb_m] = 85.0
+
+    # 4) Four crosswalk zebra bars (x in [2.2..4.4], y centered at -4.5, -2.9, -1.3, +0.3, 0.48m wide)
+    for cy in (-4.5, -2.9, -1.3, 0.3):
+        cw_m = (x >= 2.2) & (x <= 4.4) & (np.abs(y - cy) <= 0.24)
+        rgb[cw_m] = [242.0, 244.0, 248.0]
+        inten[cw_m] = 90.0
+
+    feats = extract_paint_markings(xyz, rgb=rgb, intensity=inten)
+    ftypes = [f["geometry"]["feature_type"] for f in feats]
+    assert "paint_yellow_line" in ftypes
+    assert "paint_white_line" in ftypes
+    assert "crosswalk" in ftypes
+    assert ftypes.count("crosswalk") >= 3
+    assert "stop_bar" in ftypes
+
+
+def test_corridor_asset_extraction_and_dxf(tmp_path: Path):
+    from types import SimpleNamespace
+    from app.ml.vectorization.asset_extractor import extract_corridor_assets
+    from app.services.dxf_exporter import export_geometries_to_dxf
+
+    rng = np.random.default_rng(19)
+    # 24m x 24m flat asphalt road ground
+    gx, gy = np.meshgrid(np.linspace(-12.0, 12.0, 120), np.linspace(-12.0, 12.0, 120))
+    pts = [np.column_stack([gx.ravel(), gy.ravel(), rng.normal(0.0, 0.005, size=gx.size)])]
+    rgbs = [np.full((gx.size, 3), 75.0)]
+    ints = [np.full(gx.size, 10.0)]
+
+    def add_cylinder(cx, cy, z0, z1, rad, rgb_val, int_val, n=260):
+        zz = np.linspace(z0, z1, n)
+        ang = rng.uniform(0, 2 * np.pi, size=n)
+        rr = rng.uniform(0, rad, size=n)
+        pts.append(np.column_stack([cx + rr * np.cos(ang), cy + rr * np.sin(ang), zz]))
+        rgbs.append(np.tile(rgb_val, (n, 1)))
+        ints.append(np.full(n, int_val))
+
+    # 1) Cobra-head Streetlight at (-6, 5), 6.2m tall + 1.8m cantilever arm along +X
+    add_cylinder(-6.0, 5.0, 0.0, 6.2, 0.14, [150.0, 150.0, 155.0], 25.0)
+    arm_s = np.linspace(0.2, 1.8, 80)
+    pts.append(np.column_stack([-6.0 + arm_s, np.full_like(arm_s, 5.0), np.full_like(arm_s, 6.1)]))
+    rgbs.append(np.tile([180.0, 180.0, 180.0], (len(arm_s), 1)))
+    ints.append(np.full(len(arm_s), 30.0))
+
+    # 2) Traffic Signal at (6, 5), 6.8m tall + 4.0m mast arm along -X
+    add_cylinder(6.0, 5.0, 0.0, 6.8, 0.20, [140.0, 140.0, 145.0], 25.0, n=320)
+    sig_s = np.linspace(0.2, 4.0, 160)
+    pts.append(np.column_stack([6.0 - sig_s, np.full_like(sig_s, 5.0), np.full_like(sig_s, 6.0)]))
+    rgbs.append(np.tile([160.0, 160.0, 160.0], (len(sig_s), 1)))
+    ints.append(np.full(len(sig_s), 28.0))
+
+    # 3) Pedestrian Lamppost at (-6, -5), 3.4m tall slim shaft
+    add_cylinder(-6.0, -5.0, 0.0, 3.4, 0.11, [120.0, 120.0, 125.0], 22.0)
+
+    # 4) Retroreflective Traffic Sign at (6, -5), 2.5m tall with bright top reflector
+    add_cylinder(6.0, -5.0, 0.0, 2.5, 0.07, [160.0, 160.0, 160.0], 20.0)
+    pts.append(np.column_stack([np.full(60, 6.0), np.linspace(-5.3, -4.7, 60), rng.uniform(1.8, 2.45, 60)]))
+    rgbs.append(np.tile([240.0, 240.0, 240.0], (60, 1)))
+    ints.append(np.full(60, 230.0))
+
+    # 5) Red Fire Hydrant at (0, 6), 0.85m tall
+    add_cylinder(0.0, 6.0, 0.0, 0.85, 0.17, [220.0, 40.0, 35.0], 30.0, n=120)
+
+    # 6) Bright Circular Manhole at (0, -2), radius 0.38m on flat asphalt
+    xyz_all = np.vstack(pts).astype(np.float32)
+    rgb_all = np.vstack(rgbs).astype(np.float32)
+    int_all = np.concatenate(ints).astype(np.float32)
+    mh = np.hypot(xyz_all[:, 0], xyz_all[:, 1] + 2.0) <= 0.38
+    int_all[mh & (xyz_all[:, 2] < 0.05)] = 190.0
+
+    # 7) Decoy large flat building wall along x=10.5 (6m long, 4m tall) -> must NOT emit poles!
+    wy, wz = np.meshgrid(np.linspace(-6.0, 6.0, 48), np.linspace(0.2, 4.0, 30))
+    wall_pts = np.column_stack([np.full(wy.size, 10.5), wy.ravel(), wz.ravel()]).astype(np.float32)
+    xyz_all = np.vstack([xyz_all, wall_pts])
+    rgb_all = np.vstack([rgb_all, np.tile([140.0, 130.0, 120.0], (wall_pts.shape[0], 1))])
+    int_all = np.concatenate([int_all, np.full(wall_pts.shape[0], 18.0)])
+
+    assets = extract_corridor_assets(xyz_all, rgb=rgb_all, intensity=int_all)
+    ftypes = {f["geometry"]["feature_type"] for f in assets}
+    assert "streetlight" in ftypes
+    assert "traffic_signal" in ftypes
+    assert "lamppost" in ftypes
+    assert "traffic_sign" in ftypes
+    assert "fire_hydrant" in ftypes
+    assert "manhole" in ftypes
+    # Ensure wall at x=10.5 produced zero poles
+    for f in assets:
+        v0 = (f["geometry"].get("vertices") or [[0, 0, 0]])[0]
+        assert abs(v0[0] - 10.5) > 1.0
+
+    # Export all extracted assets to DXF in intl_ft ($INSUNITS=2) and check NCS layers + blocks
+    dxf_path = tmp_path / "assets_intl_ft.dxf"
+    objs = [
+        SimpleNamespace(
+            class_id=a["class_id"],
+            geometry=a["geometry"],
+            annotation_type=a["annotation_type"],
+            attributes=a["attributes"],
+        )
+        for a in assets
+    ]
+    export_geometries_to_dxf(dxf_path, objs, unit="intl_ft")
+    doc = ezdxf.readfile(str(dxf_path))
+    assert doc.header["$INSUNITS"] == 2
+    assert "V-LITE-POLE" in doc.layers
+    assert "V-ROAD-SGNL" in doc.layers
+    assert "V-ROAD-SIGN" in doc.layers
+    assert "V-UTIL-HYDR" in doc.layers
+    assert "V-UTIL-MHOL" in doc.layers
+    inserts = [e.dxf.name for e in doc.modelspace() if e.dxftype() == "INSERT"]
+    assert "SURVAI_LIGHT" in inserts
+    assert "SURVAI_SIGNAL" in inserts

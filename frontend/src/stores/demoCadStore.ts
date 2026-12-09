@@ -29,9 +29,9 @@ interface DemoCadState {
 
 export const useDemoCadStore = create<DemoCadState>((set) => ({
   demoMode: false,
-  demoTileId: "x_nw_02",
+  demoTileId: "co_intersection",
   coordinateFrame: "Local SLAM",
-  provenanceBanner: "AI Proposed — Uncertified (requires surveyor verification)",
+  provenanceBanner: "SURV.AI Automated 3D Vectorization",
   cadXrayMode: true,
   cadLineScale: 1.25,
   stationFraction: 0.5,
@@ -90,7 +90,10 @@ export const useDemoCadStore = create<DemoCadState>((set) => ({
       provenanceBanner: bundle.provenanceBanner,
       stationFraction: 0.5,
     });
-    useViewerStore.getState().focusOnBounds([0, 0, 0.5], 11.5);
+    const bMin = bundle.pointCloud.bounds_min;
+    const bMax = bundle.pointCloud.bounds_max;
+    const fitRad = Math.max(11.5, Math.hypot(bMax[0] - bMin[0], bMax[1] - bMin[1]) * 0.42);
+    useViewerStore.getState().focusOnBounds([0, 0, 0.8], fitRad);
   },
 
   switchDemoTile: async (tileId) => {

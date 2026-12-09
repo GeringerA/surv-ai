@@ -11,25 +11,25 @@ const VALUE_CARDS = [
   {
     value: "10× Faster",
     label: "LiDAR-to-CAD Turnaround",
-    detail: "Turn dense mobile, terrestrial, or UAV scans into clean 3D corridor linework in minutes instead of days.",
+    detail: "Turn dense mobile, terrestrial, or UAV scans into complete roadway & utility linework in minutes.",
     accent: "text-emerald-400",
   },
   {
-    value: "0.06 ft",
-    label: "Concrete-Edge Precision",
-    detail: "0.06 ft · 0.06 sft · 2 cm lock across Edge of Pavement, Flowline, Top of Curb, and Back of Curb.",
+    value: "Full Asset Suite",
+    label: "Curbs, Paint, Lights & Utilities",
+    detail: "Automated 3D vectorization for curbs, striping, crosswalks, streetlights, signals, signs, hydrants & manholes.",
     accent: "text-cyan-400",
   },
   {
     value: "Civil 3D Ready",
     label: "NCS Layered DXF & GeoJSON",
-    detail: "Direct R2018 DXF exports with native $INSUNITS in International Foot, US Survey Foot, or Metric.",
+    detail: "Direct R2018 DXF exports with CAD survey blocks and $INSUNITS in International Foot, US Survey Foot, or Metric.",
     accent: "text-amber-400",
   },
   {
     value: "1:1 Section QA",
     label: "Interactive Surveyor Sign-Off",
-    detail: "Inspect curbs in true 1:1 transverse cuts and drag 3D/2D nodes directly before deliverable handoff.",
+    detail: "Inspect curbs in 1:1 transverse cuts, verify vertical clearances, and refine 3D nodes before delivery.",
     accent: "text-fuchsia-400",
   },
 ] as const;
@@ -39,30 +39,32 @@ const WORKFLOW_STAGES = [
     step: "01",
     title: "Upload Any Scan",
     subtitle: "Sensor Agnostic",
-    body: "Load mobile SLAM, terrestrial, or aerial .LAS/.LAZ point clouds in International Foot (ft), US Survey Foot (sft), or Metric (m).",
+    body: "Load full-height mobile SLAM, terrestrial, or aerial .LAS/.LAZ scans in International Foot (ft), US Survey Foot (sft), or Metric (m).",
     Icon: Upload,
   },
   {
     step: "02",
-    title: "Extract 3D Linework",
-    subtitle: "Automated Feature Drafting",
-    body: "Automatically trace continuous 3D breaklines along curbs, gutter flowlines, pavement edges, sidewalks, and roadway corridors.",
+    title: "Extract Roadway & Utilities",
+    subtitle: "Automated Multi-Layer Drafting",
+    body: "Simultaneously extract 4-line curbs, white/yellow striping, crosswalks, streetlights, lampposts, traffic signals, signs, hydrants, and manholes.",
     Icon: Zap,
   },
   {
     step: "03",
     title: "Verify in 1:1 & Export",
     subtitle: "Surveyor-Grade Output",
-    body: "Review elevations side-by-side in 1:1 cross-section, refine any vertex in 3D, and export Civil 3D DXF or GeoJSON in one click.",
+    body: "Review elevations side-by-side in 1:1 cross-section, refine any vector in 3D, and export Civil 3D DXF blocks & breaklines in one click.",
     Icon: Ruler,
   },
 ] as const;
 
 const NCS_LAYERS = [
-  { layer: "V-ROAD-EOP", desc: "Edge of Pavement", hex: "#f59e0b" },
-  { layer: "V-ROAD-CURB-FL", desc: "Gutter Flowline", hex: "#38bdf8" },
-  { layer: "V-ROAD-CURB-TOP", desc: "Top of Curb", hex: "#10b981" },
-  { layer: "V-ROAD-CURB-BC", desc: "Back of Curb", hex: "#e879f9" },
+  { layer: "V-ROAD-CURB-*", desc: "EOP, Flowline, TOC & BOC", hex: "#10b981" },
+  { layer: "V-ROAD-MRKG-WHT/YLW", desc: "Lane Striping & Centerlines", hex: "#facc15" },
+  { layer: "V-ROAD-MRKG-XWLK", desc: "Crosswalks, Stop Bars & Arrows", hex: "#f8fafc" },
+  { layer: "V-LITE-POLE / V-ROAD-SGNL", desc: "Streetlights, Lampposts & Signals", hex: "#fbbf24" },
+  { layer: "V-ROAD-SIGN / V-UTIL-POLE", desc: "Traffic Signs & Utility Poles", hex: "#22d3ee" },
+  { layer: "V-UTIL-HYDR / V-UTIL-MHOL", desc: "Hydrants, Inlets & Manholes", hex: "#ef4444" },
 ] as const;
 
 export default function LandingPage() {
@@ -123,7 +125,7 @@ export default function LandingPage() {
                 Production 3D CAD From Mobile LiDAR. 10× Faster.
               </h1>
               <p className="mt-4 max-w-2xl text-sm leading-relaxed text-zinc-400 sm:text-base">
-                Automatically extract clean 3D curbs, gutter flowlines, pavement edges, and roadway breaklines ready for Civil 3D and AutoCAD — native in International Foot, US Survey Foot, or Metric.
+                Automatically extract 3D curbs, lane paint striping, crosswalks, streetlights, lampposts, traffic signals, signs, hydrants, and manholes ready for Civil 3D — native in International Foot, US Survey Foot, or Metric.
               </p>
             </div>
 
@@ -230,17 +232,24 @@ export default function LandingPage() {
               </p>
               <div className="mt-5 flex flex-col gap-2.5">
                 <Link
-                  href="/studio?demo=x_nw_02"
+                  href="/studio?demo=co_intersection"
                   className="flex items-center justify-between rounded-lg bg-emerald-400 px-4 py-2.5 text-xs font-semibold text-black transition-colors hover:bg-emerald-300"
                 >
-                  <span>Open Urban Median in Studio</span>
+                  <span>Open Signalized Intersection in Studio</span>
                   <ArrowRight className="h-4 w-4" />
+                </Link>
+                <Link
+                  href="/studio?demo=x_nw_02"
+                  className="flex items-center justify-between rounded-lg border border-white/15 bg-[#101622] px-4 py-2.5 font-mono text-xs text-zinc-200 transition-colors hover:border-white/30"
+                >
+                  <span className="flex items-center gap-2"><Layers className="h-3.5 w-3.5 text-cyan-400" /> Open Urban Median Corridor</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
                 <Link
                   href="/studio?demo=v_w_03"
                   className="flex items-center justify-between rounded-lg border border-white/15 bg-[#101622] px-4 py-2.5 font-mono text-xs text-zinc-200 transition-colors hover:border-white/30"
                 >
-                  <span className="flex items-center gap-2"><Layers className="h-3.5 w-3.5 text-cyan-400" /> Open Arterial Corridor</span>
+                  <span className="flex items-center gap-2"><Layers className="h-3.5 w-3.5 text-amber-400" /> Open Arterial Corridor</span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>

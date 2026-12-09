@@ -21,15 +21,39 @@ const FEATURE_COLORS: Record<string, string> = {
   curb_flowline: "#38bdf8",
   edge_of_pavement: "#f59e0b",
   road_centerline: "#facc15",
+  paint_white_line: "#f8fafc",
+  paint_yellow_line: "#facc15",
+  lane_marking: "#f8fafc",
+  crosswalk: "#f8fafc",
+  stop_bar: "#fb7185",
+  turn_arrow: "#a3e635",
+  parking_line: "#cbd5e1",
   sidewalk_edge: "#a78bfa",
   sidewalk_back: "#c4b5fd",
+  ada_ramp: "#fbbf24",
   driveway: "#fb923c",
   contour_major: "#ef4444",
   contour_minor: "#94a3b8",
   tree_canopy: "#4ade80",
+  tree_trunk: "#4ade80",
   building_footprint: "#e2e8f0",
   building_roofline: "#38bdf8",
+  streetlight: "#fbbf24",
+  lamppost: "#fbbf24",
+  traffic_signal: "#fb923c",
+  traffic_sign: "#22d3ee",
+  utility_pole: "#ec4899",
+  fire_hydrant: "#ef4444",
+  bollard: "#fb923c",
+  manhole: "#06b6d4",
+  storm_inlet: "#38bdf8",
+  utility_cabinet: "#cbd5e1",
+  overhead_wire: "#f43f5e",
+  wire: "#f43f5e",
 };
+
+const LIGHT_OR_SIGNAL_TYPES = new Set(["streetlight", "lamppost", "traffic_signal"]);
+const VERTICAL_ASSET_TYPES = new Set(["streetlight", "lamppost", "traffic_signal", "traffic_sign", "utility_pole", "fire_hydrant", "bollard"]);
 
 export function samplePolylineAtFraction(verts: Vec3[], fraction: number): { pos: Vec3; tangent: [number, number] } | null {
   if (verts.length < 2) return null;
@@ -275,6 +299,24 @@ export function GeometryOverlay({ setOrbitEnabled }: { setOrbitEnabled: (enabled
                   <sphereGeometry args={[0.15, 10, 10]} /><meshBasicMaterial color="#d97706" transparent opacity={0.7} />
                 </mesh>
               ))}
+              {VERTICAL_ASSET_TYPES.has(ftype) && linePts[0] && (
+                <mesh position={[linePts[0][0], linePts[0][1], linePts[0][2] + 0.03]} renderOrder={cadXrayMode ? 12 : 2}>
+                  <ringGeometry args={[0.22, 0.38, 18]} />
+                  <meshBasicMaterial color={color} side={THREE.DoubleSide} depthTest={!cadXrayMode} />
+                </mesh>
+              )}
+              {LIGHT_OR_SIGNAL_TYPES.has(ftype) && linePts[linePts.length - 1] && (
+                <mesh position={linePts[linePts.length - 1]} renderOrder={cadXrayMode ? 13 : 3}>
+                  <sphereGeometry args={[ftype === "traffic_signal" ? 0.28 : 0.22, 14, 14]} />
+                  <meshBasicMaterial color={color} depthTest={!cadXrayMode} />
+                </mesh>
+              )}
+              {ftype === "traffic_sign" && linePts[linePts.length - 1] && (
+                <mesh position={linePts[linePts.length - 1]} rotation={[0, Number((g.attributes as Record<string, unknown>)?.panel_yaw || 0), 0]} renderOrder={cadXrayMode ? 13 : 3}>
+                  <boxGeometry args={[0.50, 0.08, 0.50]} />
+                  <meshBasicMaterial color={color} depthTest={!cadXrayMode} />
+                </mesh>
+              )}
               {callout && <CalloutBadge pos={toRenderPt(callout.pos)} callout={callout} />}
             </group>
           );

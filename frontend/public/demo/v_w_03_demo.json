@@ -9,16 +9,16 @@
     -2.833
   ],
   "bounds_min": [
-    -8.8,
-    -8.8,
-    -0.232
+    -11.2,
+    -11.2,
+    -0.146
   ],
   "bounds_max": [
-    8.8,
-    8.8,
-    3.599
+    6.566,
+    11.2,
+    11.522
   ],
-  "point_count": 200000,
+  "point_count": 220000,
   "points_bin": "/demo/v_w_03_dense.bin",
   "geometries": [
     {
@@ -830,6 +830,246 @@
       },
       "edit_count": 0,
       "created_at": "2026-12-08T19:00:00Z"
+    },
+    {
+      "id": "demo-v_w_03-500",
+      "point_cloud_id": "demo-v_w_03",
+      "annotator_id": "ai",
+      "annotation_type": "polygon",
+      "class_id": 3,
+      "instance_id": 500,
+      "label": "Storm Inlet #1",
+      "geometry": {
+        "vertices": [
+          [
+            -0.687,
+            6.113,
+            0.094
+          ],
+          [
+            0.013,
+            6.113,
+            0.094
+          ],
+          [
+            0.013,
+            6.613,
+            0.094
+          ],
+          [
+            -0.687,
+            6.613,
+            0.094
+          ]
+        ],
+        "feature_type": "storm_inlet"
+      },
+      "attributes": {
+        "base_xyz": [
+          -0.337,
+          6.363,
+          0.094
+        ],
+        "layer": "V-STRM-INLT",
+        "provenance": "SURV.AI Automated 3D Vectorization",
+        "point_count": 79,
+        "fit": {
+          "fit_model": "wall_footprint_polygon",
+          "rmse_3d_m": 0.1329,
+          "rmse_xy_m": 0.1327,
+          "rmse_z_m": 0.0072,
+          "mean_err_m": 0.1271,
+          "p95_err_m": 0.1868,
+          "max_err_m": 0.194,
+          "inlier_ratio": 0.6709,
+          "inlier_tol_m": 0.15,
+          "support_points": 79,
+          "quality_grade": "acceptable",
+          "segment_errors": [
+            {
+              "seg_index": 0,
+              "length_m": 0.7,
+              "point_count": 79,
+              "rmse_3d_m": 0.1327,
+              "max_err_m": 0.194
+            },
+            {
+              "seg_index": 1,
+              "length_m": 0.5,
+              "point_count": 0,
+              "rmse_3d_m": 0.0,
+              "max_err_m": 0.0
+            },
+            {
+              "seg_index": 2,
+              "length_m": 0.7,
+              "point_count": 0,
+              "rmse_3d_m": 0.0,
+              "max_err_m": 0.0
+            },
+            {
+              "seg_index": 3,
+              "length_m": 0.5,
+              "point_count": 0,
+              "rmse_3d_m": 0.0,
+              "max_err_m": 0.0
+            }
+          ],
+          "area_m2": 0.35,
+          "perimeter_m": 2.4
+        },
+        "coordinate_frame": "Local SLAM"
+      },
+      "confidence": 0.84,
+      "source": "ai",
+      "review_status": "unreviewed",
+      "original_geometry": {
+        "vertices": [
+          [
+            -0.687,
+            6.113,
+            0.094
+          ],
+          [
+            0.013,
+            6.113,
+            0.094
+          ],
+          [
+            0.013,
+            6.613,
+            0.094
+          ],
+          [
+            -0.687,
+            6.613,
+            0.094
+          ]
+        ],
+        "feature_type": "storm_inlet"
+      },
+      "edit_count": 0,
+      "created_at": "2026-12-09T00:00:00Z"
+    },
+    {
+      "id": "demo-v_w_03-501",
+      "point_cloud_id": "demo-v_w_03",
+      "annotator_id": "ai",
+      "annotation_type": "polygon",
+      "class_id": 3,
+      "instance_id": 501,
+      "label": "Storm Inlet #2",
+      "geometry": {
+        "vertices": [
+          [
+            -8.239,
+            6.373,
+            0.32
+          ],
+          [
+            -7.539,
+            6.373,
+            0.32
+          ],
+          [
+            -7.539,
+            6.873,
+            0.32
+          ],
+          [
+            -8.239,
+            6.873,
+            0.32
+          ]
+        ],
+        "feature_type": "storm_inlet"
+      },
+      "attributes": {
+        "base_xyz": [
+          -7.889,
+          6.623,
+          0.32
+        ],
+        "layer": "V-STRM-INLT",
+        "provenance": "SURV.AI Automated 3D Vectorization",
+        "point_count": 233,
+        "fit": {
+          "fit_model": "wall_footprint_polygon",
+          "rmse_3d_m": 0.1265,
+          "rmse_xy_m": 0.1263,
+          "rmse_z_m": 0.0073,
+          "mean_err_m": 0.1215,
+          "p95_err_m": 0.1826,
+          "max_err_m": 0.1994,
+          "inlier_ratio": 0.7511,
+          "inlier_tol_m": 0.15,
+          "support_points": 233,
+          "quality_grade": "acceptable",
+          "segment_errors": [
+            {
+              "seg_index": 0,
+              "length_m": 0.7,
+              "point_count": 233,
+              "rmse_3d_m": 0.1263,
+              "max_err_m": 0.1994
+            },
+            {
+              "seg_index": 1,
+              "length_m": 0.5,
+              "point_count": 0,
+              "rmse_3d_m": 0.0,
+              "max_err_m": 0.0
+            },
+            {
+              "seg_index": 2,
+              "length_m": 0.7,
+              "point_count": 0,
+              "rmse_3d_m": 0.0,
+              "max_err_m": 0.0
+            },
+            {
+              "seg_index": 3,
+              "length_m": 0.5,
+              "point_count": 0,
+              "rmse_3d_m": 0.0,
+              "max_err_m": 0.0
+            }
+          ],
+          "area_m2": 0.35,
+          "perimeter_m": 2.4
+        },
+        "coordinate_frame": "Local SLAM"
+      },
+      "confidence": 0.84,
+      "source": "ai",
+      "review_status": "unreviewed",
+      "original_geometry": {
+        "vertices": [
+          [
+            -8.239,
+            6.373,
+            0.32
+          ],
+          [
+            -7.539,
+            6.373,
+            0.32
+          ],
+          [
+            -7.539,
+            6.873,
+            0.32
+          ],
+          [
+            -8.239,
+            6.873,
+            0.32
+          ]
+        ],
+        "feature_type": "storm_inlet"
+      },
+      "edit_count": 0,
+      "created_at": "2026-12-09T00:00:00Z"
     }
   ]
 }

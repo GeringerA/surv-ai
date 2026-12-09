@@ -91,7 +91,7 @@ async def revectorize_pointcloud(
                 labels = loaded_lbl
                 break
 
-    features, counts = await run_in_threadpool(run_cad_vectorization, npz["positions"], labels, npz["intensity"])
+    features, counts = await run_in_threadpool(run_cad_vectorization, npz["positions"], labels, npz["intensity"], npz.get("rgb"))
     created_rows = replace_ai_geometries(db, point_cloud_id, features)
     db.commit()
     for row in created_rows:

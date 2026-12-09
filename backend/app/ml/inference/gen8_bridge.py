@@ -27,13 +27,32 @@ FT_META: Dict[str, Tuple[str, int, str, str]] = {
     "FL": ("polyline", 3, "Curb Flowline", "curb_flowline"),
     "EOP": ("polyline", 2, "Edge of Pavement", "edge_of_pavement"),
     "CENTERLINE": ("polyline", 2, "Road Centerline", "road_centerline"),
+    "PAINT_WHITE": ("polyline", 2, "White Lane Line", "paint_white_line"),
+    "PAINT_YELLOW": ("polyline", 2, "Yellow Paint Line", "paint_yellow_line"),
+    "CROSSWALK": ("polygon", 2, "Crosswalk Bar", "crosswalk"),
+    "STOPBAR": ("polyline", 2, "Stop Bar", "stop_bar"),
+    "TURN_ARROW": ("polygon", 2, "Lane Symbol", "turn_arrow"),
+    "PARKING": ("polyline", 2, "Parking Stall", "parking_line"),
     "SIDEWALK_EDGE": ("polyline", 4, "Sidewalk Edge", "sidewalk_edge"),
     "SIDEWALK_BACK": ("polyline", 4, "Sidewalk Back", "sidewalk_back"),
+    "ADA_RAMP": ("polygon", 4, "ADA Curb Ramp", "ada_ramp"),
     "DRIVEWAY": ("polyline", 4, "Driveway Apron", "driveway"),
-    "CONTOUR_MAJOR": ("polyline", 1, "Major Contour (1.0m)", "contour_major"),
-    "CONTOUR_MINOR": ("polyline", 1, "Minor Contour (0.25m)", "contour_minor"),
+    "CONTOUR_MAJOR": ("polyline", 1, "Major Contour", "contour_major"),
+    "CONTOUR_MINOR": ("polyline", 1, "Minor Contour", "contour_minor"),
     "BLDG_FOOTPRINT": ("polygon", 5, "Building Outline", "building_footprint"),
     "TREE_CANOPY": ("polygon", 6, "Tree Drip Canopy", "tree_canopy"),
+    "TREE_TRUNK": ("polyline", 6, "Tree", "tree_trunk"),
+    "STREETLIGHT": ("polyline", 7, "Streetlight", "streetlight"),
+    "LAMPPOST": ("polyline", 7, "Lamppost", "lamppost"),
+    "TRAFFIC_SIGNAL": ("polyline", 7, "Traffic Signal", "traffic_signal"),
+    "UTILITY_POLE": ("polyline", 7, "Utility Pole", "utility_pole"),
+    "TRAFFIC_SIGN": ("polyline", 9, "Traffic Sign", "traffic_sign"),
+    "FIRE_HYDRANT": ("polyline", 7, "Fire Hydrant", "fire_hydrant"),
+    "BOLLARD": ("polyline", 7, "Bollard", "bollard"),
+    "MANHOLE": ("polygon", 2, "Manhole", "manhole"),
+    "STORM_INLET": ("polygon", 3, "Storm Inlet", "storm_inlet"),
+    "UTILITY_CABINET": ("polygon", 5, "Utility Cabinet", "utility_cabinet"),
+    "OVERHEAD_WIRE": ("polyline", 8, "Overhead Wire", "overhead_wire"),
 }
 
 
@@ -345,12 +364,72 @@ if {bool(include_alta)}:
     tf = CoordinateTransform((0.0, 0.0, 0.0))
     b = (float(xyz[:, 0].min()), float(xyz[:, 1].min()), float(xyz[:, 0].max()), float(xyz[:, 1].max()))
     alta = extract_alta_survey_features(xyz_local=xyz, rgb_01=rgb01, intensity_01=inten, normals=normals, in_core=in_core, sem_probs_or_labels=sem_lbl, z_ground=zg, curb_4line_dict=cad, tile_id="survai", bounds_local=b, transform=tf)
+    layer_ft_map = {{
+        "V-ROAD-CNTR": "CENTERLINE",
+        "V-ROAD-MRKG-WHT": "PAINT_WHITE",
+        "V-ROAD-MRKG-YLW": "PAINT_YELLOW",
+        "V-ROAD-MRKG-LANE": "PAINT_WHITE",
+        "V-ROAD-MRKG-XWLK": "CROSSWALK",
+        "V-ROAD-MRKG-STOP": "STOPBAR",
+        "V-ROAD-MRKG-SYMB": "TURN_ARROW",
+        "V-ROAD-MRKG-PRKG": "PARKING",
+        "V-PVMT-SWLK-EDGE": "SIDEWALK_EDGE",
+        "V-PVMT-SWLK-BACK": "SIDEWALK_BACK",
+        "V-PVMT-RAMP-ADA": "ADA_RAMP",
+        "V-PVMT-DRVW": "DRIVEWAY",
+        "V-TOPO-MAJR": "CONTOUR_MAJOR",
+        "V-TOPO-MINR": "CONTOUR_MINOR",
+        "V-BLDG-OTLN": "BLDG_FOOTPRINT",
+        "V-LITE-POLE": "STREETLIGHT",
+        "V-ROAD-SGNL": "TRAFFIC_SIGNAL",
+        "V-UTIL-OHWR": "OVERHEAD_WIRE",
+        "V-VEG-TREE-CNPY": "TREE_CANOPY",
+    }}
+    seen_arm_bases = set()
     for lyr, plist in alta.get("polylines", {{}}).items():
         if "CURB" in lyr or "ROAD-EOP" in lyr:
             continue
-        ft_hint = "CENTERLINE" if "CNTR" in lyr else ("SIDEWALK_EDGE" if "SWLK-EDGE" in lyr else ("SIDEWALK_BACK" if "SWLK-BACK" in lyr else ("CONTOUR_MAJOR" if "MAJR" in lyr else ("CONTOUR_MINOR" if "MINR" in lyr else ("BLDG_FOOTPRINT" if "BLDG" in lyr else ("TREE_CANOPY" if "CNPY" in lyr else "DRIVEWAY"))))))
+        ft_hint = layer_ft_map.get(lyr)
+        if not ft_hint:
+            continue
         for p in plist:
-            out_segs.append({{"feature_type": ft_hint, "type": "polygon" if ft_hint in ("BLDG_FOOTPRINT", "TREE_CANOPY") else "polyline", "points_3d": p.get("points_3d", []), "confidence": 0.72, "provenance": f"ALTA ({{lyr}})", "layer": lyr}})
+            pts_p = p.get("points_3d", [])
+            if lyr in ("V-LITE-POLE", "V-ROAD-SGNL") and pts_p:
+                seen_arm_bases.add((round(float(pts_p[0][0]), 1), round(float(pts_p[0][1]), 1)))
+            is_poly = bool(p.get("closed")) or ft_hint in ("BLDG_FOOTPRINT", "TREE_CANOPY", "ADA_RAMP", "TURN_ARROW")
+            out_segs.append({{"feature_type": ft_hint, "type": "polygon" if is_poly else "polyline", "points_3d": pts_p, "confidence": 0.84, "provenance": f"ALTA ({{lyr}})", "layer": lyr, "base_xyz": pts_p[0] if pts_p else None}})
+
+    pt_ft_map = {{
+        "V-LITE-POLE": "LAMPPOST",
+        "V-ROAD-SGNL": "TRAFFIC_SIGNAL",
+        "V-UTIL-POLE": "UTILITY_POLE",
+        "V-ROAD-SIGN": "TRAFFIC_SIGN",
+        "V-UTIL-HYDR": "FIRE_HYDRANT",
+        "V-SITE-BLRD": "BOLLARD",
+        "V-STRM-INLT": "STORM_INLET",
+        "V-UTIL-MHOL": "MANHOLE",
+        "V-UTIL-CABT": "UTILITY_CABINET",
+        "V-VEG-TREE-TRNK": "TREE_TRUNK",
+    }}
+    for lyr, pt_list in alta.get("points", {{}}).items():
+        ft_hint = pt_ft_map.get(lyr)
+        if not ft_hint:
+            continue
+        for pt in pt_list:
+            bxyz = pt.get("xyz_local")
+            if not bxyz or len(bxyz) < 3:
+                continue
+            bx, by, bz = float(bxyz[0]), float(bxyz[1]), float(bxyz[2])
+            if (round(bx, 1), round(by, 1)) in seen_arm_bases:
+                continue
+            h_v = float(pt.get("height_m") or 2.5)
+            rad_v = float(pt.get("radius_m") or 0.30)
+            if ft_hint in ("MANHOLE", "STORM_INLET", "UTILITY_CABINET"):
+                ring = [[round(bx + rad_v * float(np.cos(a)), 3), round(by + rad_v * float(np.sin(a)), 3), round(bz, 3)] for a in np.linspace(0.0, 2.0 * np.pi, 10, endpoint=False)]
+                out_segs.append({{"feature_type": ft_hint, "type": "polygon", "points_3d": ring, "confidence": 0.82, "provenance": f"ALTA ({{lyr}})", "layer": lyr, "base_xyz": [bx, by, bz]}})
+            else:
+                verts_v = [[round(bx, 3), round(by, 3), round(bz, 3)], [round(bx, 3), round(by, 3), round(bz + h_v, 3)]]
+                out_segs.append({{"feature_type": ft_hint, "type": "polyline", "points_3d": verts_v, "confidence": 0.84, "provenance": f"ALTA ({{lyr}})", "layer": lyr, "base_xyz": [bx, by, bz], "height_m": h_v}})
 
 Path(r"{out_json}").write_text(json.dumps(out_segs), encoding="utf-8")
 """
@@ -386,6 +465,10 @@ Path(r"{out_json}").write_text(json.dumps(out_segs), encoding="utf-8")
         }
         if seg.get("layer"):
             attrs["layer"] = seg["layer"]
+        if seg.get("base_xyz"):
+            attrs["base_xyz"] = seg["base_xyz"]
+        if seg.get("height_m") is not None:
+            attrs["height_m"] = seg["height_m"]
         features.append(
             {
                 "annotation_type": ann_type,

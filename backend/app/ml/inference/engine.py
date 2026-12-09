@@ -11,8 +11,10 @@ from app.core.classes import CLASS_NAMES, NUM_CLASSES
 from app.ml.datasets.pointcloud_dataset import normalize_block_features
 from app.ml.inference.hf_loader import run_hf_pointcloud_inference
 from app.ml.inference.onnx_runtime import OnnxInferenceSession, export_checkpoint_to_onnx
+from app.ml.vectorization.asset_extractor import extract_corridor_assets
 from app.ml.vectorization.building_extractor import extract_building_polygons
 from app.ml.vectorization.curb_extractor import extract_curb_polylines
+from app.ml.vectorization.paint_extractor import extract_paint_markings
 from app.ml.vectorization.pole_detector import extract_object_obbs
 from app.ml.vectorization.wire_tracer import extract_wire_polylines
 
@@ -194,9 +196,9 @@ class InferenceEngine:
         emit(0.72, "Semantic segmentation complete", f"Classified {positions.shape[0]:,} points across {len(np.unique(preds))} classes.", x_max)
         features: List[Dict] = []
         if run_vectorization:
-            emit(0.78, "Vectorizing CAD features in parallel", "Running EP/FL/BC breaklines, poles/OBBs, wires, and building facades concurrently...", 0.5 * (x_min + x_max))
-            features, vc = run_cad_vectorization(positions, preds, intensity=intensity)
-            emit(0.98, "Vectorization complete", f"Extracted {len(features)} CAD features ({vc['curbs']} road/curb breaklines, {vc['obbs']} OBBs, {vc['wires']} wires, {vc['buildings']} buildings).", x_max)
+            emit(0.78, "Vectorizing CAD features in parallel", "Running EP/FL/BC breaklines, paint markings, streetlights/poles/assets, wires, and building facades concurrently...", 0.5 * (x_min + x_max))
+            features, vc = run_cad_vectorization(positions, preds, intensity=intensity, rgb=rgb)
+            emit(0.98, "Vectorization complete", f"Extracted {len(features)} CAD features ({vc['curbs']} curb breaklines, {vc['paint']} paint markings, {vc['assets']} poles/lights/assets, {vc['obbs']} OBBs, {vc['wires']} wires, {vc['buildings']} buildings).", x_max)
 
         u, c = np.unique(preds, return_counts=True)
         elapsed = round(time.time() - t0, 2)
@@ -204,9 +206,65 @@ class InferenceEngine:
         return {"predictions": preds, "confidence": conf, "features": features, "class_counts": {CLASS_NAMES[int(k)]: int(v) for k, v in zip(u, c) if int(k) < NUM_CLASSES}, "duration_sec": elapsed, "ms_per_block": ms_per_block, "runtime_used": self.runtime_used, "architecture": self.architecture}
 
 
-def run_cad_vectorization(positions: np.ndarray, preds: np.ndarray, intensity: Optional[np.ndarray] = None) -> Tuple[List[Dict], Dict[str, int]]:
-    """Run all 4 CAD feature extractors concurrently and combine results in deterministic order."""
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        f1, f2, f3, f4 = pool.submit(extract_curb_polylines, positions, preds, intensity), pool.submit(extract_object_obbs, positions, preds), pool.submit(extract_wire_polylines, positions, preds), pool.submit(extract_building_polygons, positions, preds)
-        curbs, obbs, wires, bldgs = f1.result(), f2.result(), f3.result(), f4.result()
-    return curbs + obbs + wires + bldgs, {"curbs": len(curbs), "obbs": len(obbs), "wires": len(wires), "buildings": len(bldgs)}
+def _dedup_against_assets(
+    assets: List[Dict],
+    obbs: List[Dict],
+    wires: List[Dict],
+) -> Tuple[List[Dict], List[Dict]]:
+    """Drop legacy pole/sign OBBs and class-8 wires already emitted by extract_corridor_assets."""
+    asset_xy = []
+    has_asset_wire = False
+    for a in assets:
+        ft = (a.get("geometry") or {}).get("feature_type", "")
+        if ft == "wire" or a.get("class_id") == 8:
+            has_asset_wire = True
+            continue
+        if a.get("class_id") in (7, 9):
+            base = (a.get("attributes") or {}).get("base_xyz") or ((a.get("geometry") or {}).get("vertices") or [[]])[0]
+            if len(base) >= 2:
+                asset_xy.append((float(base[0]), float(base[1])))
+
+    clean_obbs = []
+    for o in obbs:
+        if o.get("class_id") in (7, 9) and asset_xy:
+            c = (o.get("geometry") or {}).get("center") or [0.0, 0.0, 0.0]
+            if any(((c[0] - ax) ** 2 + (c[1] - ay) ** 2) ** 0.5 < 1.15 for ax, ay in asset_xy):
+                continue
+        clean_obbs.append(o)
+
+    clean_wires = [] if has_asset_wire else wires
+    return clean_obbs, clean_wires
+
+
+def run_cad_vectorization(
+    positions: np.ndarray,
+    preds: np.ndarray,
+    intensity: Optional[np.ndarray] = None,
+    rgb: Optional[np.ndarray] = None,
+) -> Tuple[List[Dict], Dict[str, int]]:
+    """Run curb, paint, street-asset, OBB, wire & building CAD extractors concurrently."""
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        f_curb = pool.submit(extract_curb_polylines, positions, preds, intensity)
+        f_obb = pool.submit(extract_object_obbs, positions, preds)
+        f_wire = pool.submit(extract_wire_polylines, positions, preds)
+        f_bldg = pool.submit(extract_building_polygons, positions, preds)
+        curbs = f_curb.result()
+        f_paint = pool.submit(extract_paint_markings, positions, rgb, intensity, preds, curbs)
+        f_asset = pool.submit(extract_corridor_assets, positions, rgb, intensity, preds, curbs)
+        paint = f_paint.result()
+        assets = f_asset.result()
+        obbs = f_obb.result()
+        wires = f_wire.result()
+        bldgs = f_bldg.result()
+
+    clean_obbs, clean_wires = _dedup_against_assets(assets, obbs, wires)
+    combined = curbs + paint + assets + clean_obbs + clean_wires + bldgs
+    counts = {
+        "curbs": len(curbs),
+        "paint": len(paint),
+        "assets": len(assets),
+        "obbs": len(clean_obbs),
+        "wires": len(clean_wires),
+        "buildings": len(bldgs),
+    }
+    return combined, counts

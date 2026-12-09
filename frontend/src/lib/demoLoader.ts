@@ -1,6 +1,6 @@
 import type { GeometricAnnotationDTO, ParsedPointCloud, PointCloudDTO } from "@/lib/api";
 
-export type DemoTileId = "x_nw_02" | "v_w_03";
+export type DemoTileId = "co_intersection" | "x_nw_02" | "v_w_03";
 
 export interface DemoRawPayload {
   id: string;
@@ -365,18 +365,40 @@ export function exportGeometriesGeojsonClient(
 }
 
 const DXF_LAYER_COLORS: Record<string, [string, number]> = {
-  top_of_curb: ["V-TOPO-CURB-TOC", 3],
-  back_of_curb: ["V-TOPO-CURB-BOC", 6],
-  curb_flowline: ["V-TOPO-CURB-FL", 4],
-  edge_of_pavement: ["V-TOPO-ROAD-EOP", 2],
-  road_centerline: ["V-TOPO-ROAD-CL", 2],
-  driveway: ["V-TOPO-DRVW", 30],
-  sidewalk_edge: ["V-TOPO-SWLK", 5],
-  sidewalk_back: ["V-TOPO-SWLK-BACK", 5],
-  contour_major: ["C-TOPO-MAJR", 1],
-  contour_minor: ["C-TOPO-MINR", 9],
-  tree_canopy: ["V-VEGE-TREE", 3],
+  top_of_curb: ["V-ROAD-CURB-TOP", 3],
+  back_of_curb: ["V-ROAD-CURB-BC", 6],
+  curb_flowline: ["V-ROAD-CURB-FL", 4],
+  edge_of_pavement: ["V-ROAD-EOP", 30],
+  road_centerline: ["V-ROAD-CNTR", 2],
+  paint_white_line: ["V-ROAD-MRKG-WHT", 7],
+  paint_yellow_line: ["V-ROAD-MRKG-YLW", 2],
+  lane_marking: ["V-ROAD-MRKG-LANE", 7],
+  crosswalk: ["V-ROAD-MRKG-XWLK", 7],
+  stop_bar: ["V-ROAD-MRKG-STOP", 7],
+  turn_arrow: ["V-ROAD-MRKG-SYMB", 7],
+  parking_line: ["V-ROAD-MRKG-PRKG", 5],
+  driveway: ["V-PVMT-DRVW", 30],
+  sidewalk_edge: ["V-PVMT-SWLK-EDGE", 5],
+  sidewalk_back: ["V-PVMT-SWLK-BACK", 5],
+  ada_ramp: ["V-PVMT-RAMP-ADA", 2],
+  contour_major: ["V-TOPO-MAJR", 1],
+  contour_minor: ["V-TOPO-MINR", 9],
+  tree_canopy: ["V-VEG-TREE-CNPY", 3],
+  tree_trunk: ["V-VEG-TREE-TRNK", 3],
   building_footprint: ["V-BLDG-OTLN", 7],
+  building_roofline: ["V-BLDG-ROOF", 140],
+  streetlight: ["V-LITE-POLE", 2],
+  lamppost: ["V-LITE-POLE", 2],
+  traffic_signal: ["V-ROAD-SGNL", 30],
+  traffic_sign: ["V-ROAD-SIGN", 2],
+  utility_pole: ["V-UTIL-POLE", 6],
+  fire_hydrant: ["V-UTIL-HYDR", 1],
+  bollard: ["V-SITE-BLRD", 30],
+  manhole: ["V-UTIL-MHOL", 4],
+  storm_inlet: ["V-STRM-INLT", 4],
+  utility_cabinet: ["V-UTIL-CABT", 30],
+  overhead_wire: ["V-UTIL-OHWR", 1],
+  wire: ["V-UTIL-OHWR", 1],
 };
 
 export function exportGeometriesDxfClient(

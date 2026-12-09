@@ -9,16 +9,16 @@
     -2.666
   ],
   "bounds_min": [
-    -8.8,
-    -8.8,
-    -0.075
+    -12.2,
+    -12.2,
+    -0.162
   ],
   "bounds_max": [
-    8.8,
-    8.8,
-    3.385
+    11.083,
+    12.2,
+    9.247
   ],
-  "point_count": 200000,
+  "point_count": 220000,
   "points_bin": "/demo/x_nw_02_dense.bin",
   "geometries": [
     {
@@ -860,6 +860,925 @@
       },
       "edit_count": 0,
       "created_at": "2026-12-08T19:00:00Z"
+    },
+    {
+      "id": "demo-x_nw_02-200",
+      "point_cloud_id": "demo-x_nw_02",
+      "annotator_id": "ai",
+      "annotation_type": "polygon",
+      "class_id": 2,
+      "instance_id": 200,
+      "label": "Lane Symbol #1",
+      "geometry": {
+        "vertices": [
+          [
+            6.366,
+            8.666,
+            0.518
+          ],
+          [
+            7.117,
+            10.613,
+            0.612
+          ],
+          [
+            6.317,
+            10.921,
+            0.556
+          ],
+          [
+            5.566,
+            8.975,
+            0.394
+          ]
+        ],
+        "feature_type": "turn_arrow"
+      },
+      "attributes": {
+        "length_m": 2.14,
+        "width_m": 0.91,
+        "paint_color": "white",
+        "layer": "V-ROAD-MRKG-SYMB",
+        "provenance": "SURV.AI Automated 3D Vectorization",
+        "point_count": 1500,
+        "fit": {
+          "fit_model": "wall_footprint_polygon",
+          "rmse_3d_m": 0.2737,
+          "rmse_xy_m": 0.2539,
+          "rmse_z_m": 0.1021,
+          "mean_err_m": 0.2193,
+          "p95_err_m": 0.5008,
+          "max_err_m": 0.6123,
+          "inlier_ratio": 0.3266,
+          "inlier_tol_m": 0.15,
+          "support_points": 1500,
+          "quality_grade": "loose",
+          "segment_errors": [
+            {
+              "seg_index": 0,
+              "length_m": 2.088,
+              "point_count": 219,
+              "rmse_3d_m": 0.1718,
+              "max_err_m": 0.3814
+            },
+            {
+              "seg_index": 1,
+              "length_m": 0.859,
+              "point_count": 0,
+              "rmse_3d_m": 0.0,
+              "max_err_m": 0.0
+            },
+            {
+              "seg_index": 2,
+              "length_m": 2.092,
+              "point_count": 111,
+              "rmse_3d_m": 0.2668,
+              "max_err_m": 0.4153
+            },
+            {
+              "seg_index": 3,
+              "length_m": 0.866,
+              "point_count": 962,
+              "rmse_3d_m": 0.2677,
+              "max_err_m": 0.6123
+            }
+          ],
+          "area_m2": 1.79,
+          "perimeter_m": 5.91
+        },
+        "coordinate_frame": "Local SLAM"
+      },
+      "confidence": 0.92,
+      "source": "ai",
+      "review_status": "unreviewed",
+      "original_geometry": {
+        "vertices": [
+          [
+            6.366,
+            8.666,
+            0.518
+          ],
+          [
+            7.117,
+            10.613,
+            0.612
+          ],
+          [
+            6.317,
+            10.921,
+            0.556
+          ],
+          [
+            5.566,
+            8.975,
+            0.394
+          ]
+        ],
+        "feature_type": "turn_arrow"
+      },
+      "edit_count": 0,
+      "created_at": "2026-12-09T00:00:00Z"
+    },
+    {
+      "id": "demo-x_nw_02-201",
+      "point_cloud_id": "demo-x_nw_02",
+      "annotator_id": "ai",
+      "annotation_type": "polyline",
+      "class_id": 2,
+      "instance_id": 201,
+      "label": "Parking Stall #3",
+      "geometry": {
+        "vertices": [
+          [
+            3.725,
+            8.575,
+            0.156
+          ],
+          [
+            4.413,
+            8.212,
+            0.129
+          ],
+          [
+            4.475,
+            7.975,
+            0.132
+          ]
+        ],
+        "feature_type": "parking_line"
+      },
+      "attributes": {
+        "length_m": 1.22,
+        "width_m": 0.49,
+        "paint_color": "white",
+        "layer": "V-ROAD-MRKG-PRKG",
+        "provenance": "SURV.AI Automated 3D Vectorization",
+        "point_count": 1500,
+        "fit": {
+          "fit_model": "pavement_paint_bar",
+          "rmse_3d_m": 0.8302,
+          "rmse_xy_m": 0.83,
+          "rmse_z_m": 0.0217,
+          "mean_err_m": 0.8086,
+          "p95_err_m": 1.1082,
+          "max_err_m": 1.1923,
+          "inlier_ratio": 0.0,
+          "inlier_tol_m": 0.06,
+          "support_points": 1500,
+          "quality_grade": "loose",
+          "segment_errors": [
+            {
+              "seg_index": 0,
+              "length_m": 0.778,
+              "point_count": 775,
+              "rmse_3d_m": 0.8729,
+              "max_err_m": 1.1923
+            },
+            {
+              "seg_index": 1,
+              "length_m": 0.246,
+              "point_count": 725,
+              "rmse_3d_m": 0.7821,
+              "max_err_m": 1.1801
+            }
+          ]
+        },
+        "coordinate_frame": "Local SLAM"
+      },
+      "confidence": 0.84,
+      "source": "ai",
+      "review_status": "unreviewed",
+      "original_geometry": {
+        "vertices": [
+          [
+            3.725,
+            8.575,
+            0.156
+          ],
+          [
+            4.413,
+            8.212,
+            0.129
+          ],
+          [
+            4.475,
+            7.975,
+            0.132
+          ]
+        ],
+        "feature_type": "parking_line"
+      },
+      "edit_count": 0,
+      "created_at": "2026-12-09T00:00:00Z"
+    },
+    {
+      "id": "demo-x_nw_02-202",
+      "point_cloud_id": "demo-x_nw_02",
+      "annotator_id": "ai",
+      "annotation_type": "polyline",
+      "class_id": 2,
+      "instance_id": 202,
+      "label": "Parking Stall #4",
+      "geometry": {
+        "vertices": [
+          [
+            5.075,
+            10.625,
+            0.412
+          ],
+          [
+            4.838,
+            10.362,
+            0.369
+          ],
+          [
+            4.738,
+            10.075,
+            0.338
+          ],
+          [
+            4.863,
+            9.825,
+            0.369
+          ],
+          [
+            4.875,
+            9.625,
+            0.369
+          ]
+        ],
+        "feature_type": "parking_line"
+      },
+      "attributes": {
+        "length_m": 1.28,
+        "width_m": 0.67,
+        "paint_color": "white",
+        "layer": "V-ROAD-MRKG-PRKG",
+        "provenance": "SURV.AI Automated 3D Vectorization",
+        "point_count": 1500,
+        "fit": {
+          "fit_model": "pavement_paint_bar",
+          "rmse_3d_m": 0.5467,
+          "rmse_xy_m": 0.5413,
+          "rmse_z_m": 0.0768,
+          "mean_err_m": 0.4181,
+          "p95_err_m": 1.0358,
+          "max_err_m": 1.1443,
+          "inlier_ratio": 0.1227,
+          "inlier_tol_m": 0.06,
+          "support_points": 1500,
+          "quality_grade": "loose",
+          "segment_errors": [
+            {
+              "seg_index": 0,
+              "length_m": 0.357,
+              "point_count": 48,
+              "rmse_3d_m": 0.3768,
+              "max_err_m": 0.4862
+            },
+            {
+              "seg_index": 1,
+              "length_m": 0.306,
+              "point_count": 160,
+              "rmse_3d_m": 0.632,
+              "max_err_m": 1.1443
+            },
+            {
+              "seg_index": 2,
+              "length_m": 0.281,
+              "point_count": 656,
+              "rmse_3d_m": 0.4557,
+              "max_err_m": 1.1249
+            },
+            {
+              "seg_index": 3,
+              "length_m": 0.2,
+              "point_count": 636,
+              "rmse_3d_m": 0.6161,
+              "max_err_m": 1.1217
+            }
+          ]
+        },
+        "coordinate_frame": "Local SLAM"
+      },
+      "confidence": 0.84,
+      "source": "ai",
+      "review_status": "unreviewed",
+      "original_geometry": {
+        "vertices": [
+          [
+            5.075,
+            10.625,
+            0.412
+          ],
+          [
+            4.838,
+            10.362,
+            0.369
+          ],
+          [
+            4.738,
+            10.075,
+            0.338
+          ],
+          [
+            4.863,
+            9.825,
+            0.369
+          ],
+          [
+            4.875,
+            9.625,
+            0.369
+          ]
+        ],
+        "feature_type": "parking_line"
+      },
+      "edit_count": 0,
+      "created_at": "2026-12-09T00:00:00Z"
+    },
+    {
+      "id": "demo-x_nw_02-203",
+      "point_cloud_id": "demo-x_nw_02",
+      "annotator_id": "ai",
+      "annotation_type": "polyline",
+      "class_id": 2,
+      "instance_id": 203,
+      "label": "Yellow Paint Line #6",
+      "geometry": {
+        "vertices": [
+          [
+            9.175,
+            -1.525,
+            -0.051
+          ],
+          [
+            9.238,
+            -1.875,
+            -0.046
+          ],
+          [
+            9.463,
+            -2.175,
+            -0.058
+          ],
+          [
+            9.538,
+            -2.512,
+            -0.05
+          ],
+          [
+            9.663,
+            -2.575,
+            -0.068
+          ],
+          [
+            9.725,
+            -2.875,
+            -0.06
+          ]
+        ],
+        "feature_type": "paint_yellow_line"
+      },
+      "attributes": {
+        "length_m": 1.52,
+        "paint_color": "yellow",
+        "dashed": false,
+        "layer": "V-ROAD-MRKG-YLW",
+        "provenance": "SURV.AI Automated 3D Vectorization",
+        "point_count": 1252,
+        "fit": {
+          "fit_model": "pavement_paint_stripe",
+          "rmse_3d_m": 0.126,
+          "rmse_xy_m": 0.1254,
+          "rmse_z_m": 0.0128,
+          "mean_err_m": 0.1053,
+          "p95_err_m": 0.2267,
+          "max_err_m": 0.2509,
+          "inlier_ratio": 0.3403,
+          "inlier_tol_m": 0.06,
+          "support_points": 1252,
+          "quality_grade": "acceptable",
+          "segment_errors": [
+            {
+              "seg_index": 0,
+              "length_m": 0.356,
+              "point_count": 456,
+              "rmse_3d_m": 0.137,
+              "max_err_m": 0.2509
+            },
+            {
+              "seg_index": 1,
+              "length_m": 0.375,
+              "point_count": 298,
+              "rmse_3d_m": 0.1125,
+              "max_err_m": 0.24
+            },
+            {
+              "seg_index": 2,
+              "length_m": 0.346,
+              "point_count": 204,
+              "rmse_3d_m": 0.1284,
+              "max_err_m": 0.2482
+            },
+            {
+              "seg_index": 3,
+              "length_m": 0.141,
+              "point_count": 78,
+              "rmse_3d_m": 0.0905,
+              "max_err_m": 0.1814
+            },
+            {
+              "seg_index": 4,
+              "length_m": 0.307,
+              "point_count": 216,
+              "rmse_3d_m": 0.1282,
+              "max_err_m": 0.2423
+            }
+          ]
+        },
+        "coordinate_frame": "Local SLAM"
+      },
+      "confidence": 0.84,
+      "source": "ai",
+      "review_status": "unreviewed",
+      "original_geometry": {
+        "vertices": [
+          [
+            9.175,
+            -1.525,
+            -0.051
+          ],
+          [
+            9.238,
+            -1.875,
+            -0.046
+          ],
+          [
+            9.463,
+            -2.175,
+            -0.058
+          ],
+          [
+            9.538,
+            -2.512,
+            -0.05
+          ],
+          [
+            9.663,
+            -2.575,
+            -0.068
+          ],
+          [
+            9.725,
+            -2.875,
+            -0.06
+          ]
+        ],
+        "feature_type": "paint_yellow_line"
+      },
+      "edit_count": 0,
+      "created_at": "2026-12-09T00:00:00Z"
+    },
+    {
+      "id": "demo-x_nw_02-500",
+      "point_cloud_id": "demo-x_nw_02",
+      "annotator_id": "ai",
+      "annotation_type": "polyline",
+      "class_id": 7,
+      "instance_id": 500,
+      "label": "Utility Pole #2",
+      "geometry": {
+        "vertices": [
+          [
+            -10.794,
+            -1.011,
+            0.234
+          ],
+          [
+            -10.794,
+            -1.011,
+            6.671
+          ]
+        ],
+        "feature_type": "utility_pole"
+      },
+      "attributes": {
+        "height_m": 6.44,
+        "base_z_m": 0.234,
+        "base_xyz": [
+          -10.794,
+          -1.011,
+          0.234
+        ],
+        "shaft_diam_m": 0.139,
+        "vertical_linearity": 0.971,
+        "length_m": 6.44,
+        "layer": "V-UTIL-POLE",
+        "provenance": "SURV.AI Automated 3D Vectorization",
+        "point_count": 7505,
+        "fit": {
+          "fit_model": "vertical_pole_mast",
+          "rmse_3d_m": 0.6972,
+          "rmse_xy_m": 0.6945,
+          "rmse_z_m": 0.0615,
+          "mean_err_m": 0.6325,
+          "p95_err_m": 1.1518,
+          "max_err_m": 1.3431,
+          "inlier_ratio": 0.1087,
+          "inlier_tol_m": 0.25,
+          "support_points": 7505,
+          "quality_grade": "loose",
+          "segment_errors": [
+            {
+              "seg_index": 0,
+              "length_m": 6.437,
+              "point_count": 7505,
+              "rmse_3d_m": 0.6972,
+              "max_err_m": 1.3431
+            }
+          ]
+        },
+        "radius_mean_m": 0.069,
+        "coordinate_frame": "Local SLAM"
+      },
+      "confidence": 0.97,
+      "source": "ai",
+      "review_status": "unreviewed",
+      "original_geometry": {
+        "vertices": [
+          [
+            -10.794,
+            -1.011,
+            0.234
+          ],
+          [
+            -10.794,
+            -1.011,
+            6.671
+          ]
+        ],
+        "feature_type": "utility_pole"
+      },
+      "edit_count": 0,
+      "created_at": "2026-12-09T00:00:00Z"
+    },
+    {
+      "id": "demo-x_nw_02-501",
+      "point_cloud_id": "demo-x_nw_02",
+      "annotator_id": "ai",
+      "annotation_type": "polyline",
+      "class_id": 7,
+      "instance_id": 501,
+      "label": "Bollard #3",
+      "geometry": {
+        "vertices": [
+          [
+            -4.234,
+            3.416,
+            0.252
+          ],
+          [
+            -4.234,
+            3.416,
+            1.123
+          ]
+        ],
+        "feature_type": "bollard"
+      },
+      "attributes": {
+        "height_m": 0.87,
+        "base_z_m": 0.252,
+        "base_xyz": [
+          -4.234,
+          3.416,
+          0.252
+        ],
+        "layer": "V-SITE-BLRD",
+        "provenance": "SURV.AI Automated 3D Vectorization",
+        "point_count": 197,
+        "fit": {
+          "fit_model": "vertical_bollard",
+          "rmse_3d_m": 0.1248,
+          "rmse_xy_m": 0.0349,
+          "rmse_z_m": 0.1198,
+          "mean_err_m": 0.0928,
+          "p95_err_m": 0.2761,
+          "max_err_m": 0.292,
+          "inlier_ratio": 0.7716,
+          "inlier_tol_m": 0.15,
+          "support_points": 197,
+          "quality_grade": "acceptable",
+          "segment_errors": [
+            {
+              "seg_index": 0,
+              "length_m": 0.871,
+              "point_count": 197,
+              "rmse_3d_m": 0.1248,
+              "max_err_m": 0.292
+            }
+          ]
+        },
+        "coordinate_frame": "Local SLAM"
+      },
+      "confidence": 0.84,
+      "source": "ai",
+      "review_status": "unreviewed",
+      "original_geometry": {
+        "vertices": [
+          [
+            -4.234,
+            3.416,
+            0.252
+          ],
+          [
+            -4.234,
+            3.416,
+            1.123
+          ]
+        ],
+        "feature_type": "bollard"
+      },
+      "edit_count": 0,
+      "created_at": "2026-12-09T00:00:00Z"
+    },
+    {
+      "id": "demo-x_nw_02-502",
+      "point_cloud_id": "demo-x_nw_02",
+      "annotator_id": "ai",
+      "annotation_type": "polyline",
+      "class_id": 7,
+      "instance_id": 502,
+      "label": "Bollard #4",
+      "geometry": {
+        "vertices": [
+          [
+            -1.103,
+            3.751,
+            0.286
+          ],
+          [
+            -1.103,
+            3.751,
+            1.174
+          ]
+        ],
+        "feature_type": "bollard"
+      },
+      "attributes": {
+        "height_m": 0.89,
+        "base_z_m": 0.286,
+        "base_xyz": [
+          -1.103,
+          3.751,
+          0.286
+        ],
+        "layer": "V-SITE-BLRD",
+        "provenance": "SURV.AI Automated 3D Vectorization",
+        "point_count": 183,
+        "fit": {
+          "fit_model": "vertical_bollard",
+          "rmse_3d_m": 0.0807,
+          "rmse_xy_m": 0.0264,
+          "rmse_z_m": 0.0763,
+          "mean_err_m": 0.0557,
+          "p95_err_m": 0.189,
+          "max_err_m": 0.2237,
+          "inlier_ratio": 0.8852,
+          "inlier_tol_m": 0.15,
+          "support_points": 183,
+          "quality_grade": "acceptable",
+          "segment_errors": [
+            {
+              "seg_index": 0,
+              "length_m": 0.888,
+              "point_count": 183,
+              "rmse_3d_m": 0.0807,
+              "max_err_m": 0.2237
+            }
+          ]
+        },
+        "coordinate_frame": "Local SLAM"
+      },
+      "confidence": 0.84,
+      "source": "ai",
+      "review_status": "unreviewed",
+      "original_geometry": {
+        "vertices": [
+          [
+            -1.103,
+            3.751,
+            0.286
+          ],
+          [
+            -1.103,
+            3.751,
+            1.174
+          ]
+        ],
+        "feature_type": "bollard"
+      },
+      "edit_count": 0,
+      "created_at": "2026-12-09T00:00:00Z"
+    },
+    {
+      "id": "demo-x_nw_02-503",
+      "point_cloud_id": "demo-x_nw_02",
+      "annotator_id": "ai",
+      "annotation_type": "polyline",
+      "class_id": 7,
+      "instance_id": 503,
+      "label": "Fire Hydrant #5",
+      "geometry": {
+        "vertices": [
+          [
+            3.785,
+            11.416,
+            0.191
+          ],
+          [
+            3.785,
+            11.416,
+            0.93
+          ]
+        ],
+        "feature_type": "fire_hydrant"
+      },
+      "attributes": {
+        "height_m": 0.74,
+        "base_z_m": 0.191,
+        "base_xyz": [
+          3.785,
+          11.416,
+          0.191
+        ],
+        "layer": "V-UTIL-HYDR",
+        "provenance": "SURV.AI Automated 3D Vectorization",
+        "point_count": 183,
+        "fit": {
+          "fit_model": "vertical_hydrant",
+          "rmse_3d_m": 0.1362,
+          "rmse_xy_m": 0.0285,
+          "rmse_z_m": 0.1332,
+          "mean_err_m": 0.1023,
+          "p95_err_m": 0.2777,
+          "max_err_m": 0.3153,
+          "inlier_ratio": 0.7596,
+          "inlier_tol_m": 0.18,
+          "support_points": 183,
+          "quality_grade": "acceptable",
+          "segment_errors": [
+            {
+              "seg_index": 0,
+              "length_m": 0.739,
+              "point_count": 183,
+              "rmse_3d_m": 0.1362,
+              "max_err_m": 0.3153
+            }
+          ]
+        },
+        "coordinate_frame": "Local SLAM"
+      },
+      "confidence": 0.86,
+      "source": "ai",
+      "review_status": "unreviewed",
+      "original_geometry": {
+        "vertices": [
+          [
+            3.785,
+            11.416,
+            0.191
+          ],
+          [
+            3.785,
+            11.416,
+            0.93
+          ]
+        ],
+        "feature_type": "fire_hydrant"
+      },
+      "edit_count": 0,
+      "created_at": "2026-12-09T00:00:00Z"
+    },
+    {
+      "id": "demo-x_nw_02-504",
+      "point_cloud_id": "demo-x_nw_02",
+      "annotator_id": "ai",
+      "annotation_type": "polygon",
+      "class_id": 3,
+      "instance_id": 504,
+      "label": "Storm Inlet #6",
+      "geometry": {
+        "vertices": [
+          [
+            4.772,
+            7.576,
+            0.118
+          ],
+          [
+            5.472,
+            7.576,
+            0.118
+          ],
+          [
+            5.472,
+            8.076,
+            0.118
+          ],
+          [
+            4.772,
+            8.076,
+            0.118
+          ]
+        ],
+        "feature_type": "storm_inlet"
+      },
+      "attributes": {
+        "base_xyz": [
+          5.122,
+          7.826,
+          0.118
+        ],
+        "layer": "V-STRM-INLT",
+        "provenance": "SURV.AI Automated 3D Vectorization",
+        "point_count": 44,
+        "fit": {
+          "fit_model": "wall_footprint_polygon",
+          "rmse_3d_m": 0.0494,
+          "rmse_xy_m": 0.0493,
+          "rmse_z_m": 0.004,
+          "mean_err_m": 0.0381,
+          "p95_err_m": 0.0877,
+          "max_err_m": 0.0904,
+          "inlier_ratio": 1.0,
+          "inlier_tol_m": 0.15,
+          "support_points": 44,
+          "quality_grade": "tight",
+          "segment_errors": [
+            {
+              "seg_index": 0,
+              "length_m": 0.7,
+              "point_count": 4,
+              "rmse_3d_m": 0.028,
+              "max_err_m": 0.0541
+            },
+            {
+              "seg_index": 1,
+              "length_m": 0.5,
+              "point_count": 0,
+              "rmse_3d_m": 0.0,
+              "max_err_m": 0.0
+            },
+            {
+              "seg_index": 2,
+              "length_m": 0.7,
+              "point_count": 0,
+              "rmse_3d_m": 0.0,
+              "max_err_m": 0.0
+            },
+            {
+              "seg_index": 3,
+              "length_m": 0.5,
+              "point_count": 40,
+              "rmse_3d_m": 0.0509,
+              "max_err_m": 0.0904
+            }
+          ],
+          "area_m2": 0.35,
+          "perimeter_m": 2.4
+        },
+        "coordinate_frame": "Local SLAM"
+      },
+      "confidence": 0.84,
+      "source": "ai",
+      "review_status": "unreviewed",
+      "original_geometry": {
+        "vertices": [
+          [
+            4.772,
+            7.576,
+            0.118
+          ],
+          [
+            5.472,
+            7.576,
+            0.118
+          ],
+          [
+            5.472,
+            8.076,
+            0.118
+          ],
+          [
+            4.772,
+            8.076,
+            0.118
+          ]
+        ],
+        "feature_type": "storm_inlet"
+      },
+      "edit_count": 0,
+      "created_at": "2026-12-09T00:00:00Z"
     }
   ]
 }
