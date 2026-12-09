@@ -11,26 +11,26 @@ const WANDB_REPORT_URL =
 const METRICS = [
   {
     value: "80.9%",
-    label: "4-Line F1 @ 15 cm",
-    detail: "g8-bayes-110 (3-Line: 80.4%) — label agreement vs GT breaklines",
+    label: "4-Line F1 @ 0.49 ft",
+    detail: "0.49 ft · 0.49 sft · 15 cm tolerance (g8-bayes-110, 3-Line: 80.4%) — label agreement",
     accent: "text-emerald-400",
   },
   {
-    value: "1.71 cm",
+    value: "0.056 ft",
     label: "Bare-Earth DTM MAE",
-    detail: "MDSFormer ground-elevation separation on urban corridors",
+    detail: "0.056 ft · 0.056 sft · 1.71 cm MDSFormer ground-elevation residual",
     accent: "text-cyan-400",
   },
   {
     value: "-41%",
-    label: "Breaks / 100 m",
-    detail: "Continuity improvement with 99.24% EOP → FL → TOC → BOC order",
+    label: "Breaks / 328 ft",
+    detail: "328 ft · 328 sft · 100 m continuity with 99.24% EOP → FL → TOC → BOC order",
     accent: "text-amber-400",
   },
   {
-    value: "2 cm",
+    value: "0.066 ft",
     label: "One-Sided Corner Lock",
-    detail: "Deterministic V3 dual-profile judge snaps FL/TOC/BOC to concrete edges",
+    detail: "0.066 ft · 0.066 sft · 2.0 cm deterministic V3 judge snap to concrete edges",
     accent: "text-fuchsia-400",
   },
 ] as const;
@@ -45,9 +45,9 @@ const PIPELINE_STAGES = [
   },
   {
     step: "02",
-    title: "Deterministic V3 2cm Corner Judge",
+    title: "Deterministic V3 Corner Judge",
     subtitle: "Rule-Based Geometric Lock",
-    body: "Per-station transverse LiDAR profiles orient road vs. sidewalk cleanly, locating the physical curb face and locking Flowline (-2 cm), Top of Curb (+2 cm), and coupled Back of Curb (+15 cm).",
+    body: "Per-station transverse LiDAR profiles orient road vs. sidewalk cleanly, locking Flowline (-0.066 ft / 2 cm), Top of Curb (+0.066 ft / 2 cm), and coupled Back of Curb (+0.49 ft / 15 cm).",
     Icon: Sliders,
   },
   {
@@ -113,7 +113,7 @@ export default function LandingPage() {
             <div className="lg:col-span-7">
               <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 font-mono text-[11px] text-emerald-300">
                 <Compass className="h-3.5 w-3.5" />
-                <span>Gen-8 PTv3+DTM · Deterministic V3 2cm Corner Judge</span>
+                <span>Gen-8 PTv3+DTM · V3 0.066 ft (2 cm) Corner Judge · ft → sft → m</span>
               </div>
               <h1 className="text-3xl font-bold tracking-tight text-white sm:text-5xl lg:leading-[1.08]">
                 Mobile LiDAR to Vectorized ALTA Breaklines.
@@ -172,8 +172,8 @@ export default function LandingPage() {
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
                 <div>
                   <span className="font-semibold text-amber-300">Engineering Guardrails (ADR-002 / ADR-003):</span>{" "}
-                  F1@15 cm measures label agreement, not ALTA/NSPS RPP survey certification (2 cm + 50 ppm requires independent survey control). Outputs run in{" "}
-                  <span className="font-mono text-zinc-100">Local SLAM (m)</span> with explicit{" "}
+                  F1 @ 0.49 ft (0.49 sft · 15 cm) measures label agreement, not ALTA/NSPS RPP survey certification (0.066 ft + 50 ppm · 0.066 sft · 2 cm requires independent survey control). Outputs run in{" "}
+                  <span className="font-mono text-zinc-100">Local SLAM (ft → sft → m)</span> with explicit{" "}
                   <span className="font-mono text-rose-300">AI Proposed — Uncertified</span> vs.{" "}
                   <span className="font-mono text-emerald-300">Surveyor Verified</span> sign-off.
                 </div>

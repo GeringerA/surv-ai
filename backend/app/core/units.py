@@ -7,24 +7,30 @@ from typing import Dict, Optional
 US_SURVEY_FOOT_TO_M: float = 1200.0 / 3937.0  # Exact: 0.3048006096012192 m
 INTL_FOOT_TO_M: float = 0.3048
 
+SURVEY_UNIT_ORDER = ("intl_ft", "us_ft", "m")
+DEFAULT_SURVEY_UNIT: str = "intl_ft"
+
 SURVEY_UNITS: Dict[str, Dict[str, object]] = {
-    "m": {"meters_per_unit": 1.0, "short": "m", "label": "Meters", "dxf_insunits": 6, "dxf_measurement": 1},
-    "us_ft": {"meters_per_unit": US_SURVEY_FOOT_TO_M, "short": "sft", "label": "US Survey Foot", "dxf_insunits": 21, "dxf_measurement": 0},
     "intl_ft": {"meters_per_unit": INTL_FOOT_TO_M, "short": "ft", "label": "International Foot", "dxf_insunits": 2, "dxf_measurement": 0},
+    "us_ft": {"meters_per_unit": US_SURVEY_FOOT_TO_M, "short": "sft", "label": "US Survey Foot", "dxf_insunits": 21, "dxf_measurement": 0},
+    "m": {"meters_per_unit": 1.0, "short": "m", "label": "Meters", "dxf_insunits": 6, "dxf_measurement": 1},
 }
 
-_US_FT_ALIASES = frozenset(("us_ft", "us_survey_foot", "foot_us", "sft", "us-ft", "9003"))
 _INTL_FT_ALIASES = frozenset(("intl_ft", "foot", "ft", "international_foot", "intl-ft", "9002"))
+_US_FT_ALIASES = frozenset(("us_ft", "us_survey_foot", "foot_us", "sft", "us-ft", "9003"))
+_M_ALIASES = frozenset(("m", "meter", "meters", "metre", "metres", "9001"))
 
 
 def normalize_unit(unit: Optional[str]) -> str:
-    """Normalize a linear unit string to 'm', 'us_ft', or 'intl_ft'."""
+    """Normalize a linear unit string to 'intl_ft', 'us_ft', or 'm' (default: 'intl_ft')."""
     key = (unit or "").strip().lower()
-    if key in _US_FT_ALIASES:
-        return "us_ft"
     if key in _INTL_FT_ALIASES:
         return "intl_ft"
-    return key if key in SURVEY_UNITS else "m"
+    if key in _US_FT_ALIASES:
+        return "us_ft"
+    if key in _M_ALIASES:
+        return "m"
+    return key if key in SURVEY_UNITS else DEFAULT_SURVEY_UNIT
 
 
 def unit_to_meters_factor(unit: Optional[str]) -> float:

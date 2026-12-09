@@ -30,7 +30,7 @@ interface DemoCadState {
 export const useDemoCadStore = create<DemoCadState>((set) => ({
   demoMode: false,
   demoTileId: "x_nw_02",
-  coordinateFrame: "Local SLAM (m)",
+  coordinateFrame: "Local SLAM",
   provenanceBanner: "AI Proposed — Uncertified (requires surveyor verification)",
   cadXrayMode: true,
   cadLineScale: 1.25,

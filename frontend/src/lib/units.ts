@@ -1,19 +1,30 @@
-export type SurveyUnit = "m" | "us_ft" | "intl_ft";
+export type SurveyUnit = "intl_ft" | "us_ft" | "m";
 
-export const METERS_PER_UNIT: Record<SurveyUnit, number> = { m: 1.0, us_ft: 1200 / 3937, intl_ft: 0.3048 };
+export const SURVEY_UNIT_ORDER: SurveyUnit[] = ["intl_ft", "us_ft", "m"];
+export const DEFAULT_SURVEY_UNIT: SurveyUnit = "intl_ft";
+
+export const METERS_PER_UNIT: Record<SurveyUnit, number> = {
+  intl_ft: 0.3048,
+  us_ft: 1200 / 3937,
+  m: 1.0,
+};
 
 export const UNIT_META: Record<SurveyUnit, { short: string; label: string; tooltip: string }> = {
-  m: { short: "m", label: "Meters", tooltip: "SI Meters (1.0000 m)" },
-  us_ft: { short: "sft", label: "US Survey Foot", tooltip: "US Survey Foot (1 sft = 1200/3937 m ≈ 0.30480061 m)" },
   intl_ft: { short: "ft", label: "International Foot", tooltip: "International Foot (1 ft = 0.3048 m exact)" },
+  us_ft: { short: "sft", label: "US Survey Foot", tooltip: "US Survey Foot (1 sft = 1200/3937 m ≈ 0.30480061 m)" },
+  m: { short: "m", label: "Meters", tooltip: "SI Meters (1.0000 m)" },
 };
 
 export const normalizeSurveyUnit = (unit?: string | null): SurveyUnit =>
-  unit === "us_ft" || unit === "intl_ft" || unit === "m" ? unit : "m";
+  unit === "intl_ft" || unit === "us_ft" || unit === "m" ? unit : DEFAULT_SURVEY_UNIT;
 export const fromMeters = (meters: number, unit: SurveyUnit) => meters / METERS_PER_UNIT[unit];
 export const toMeters = (value: number, unit: SurveyUnit) => value * METERS_PER_UNIT[unit];
 export const formatLength = (meters: number, unit: SurveyUnit, decimals = 2) =>
   `${fromMeters(meters, unit).toFixed(decimals)} ${UNIT_META[unit].short}`;
+export const formatDetailLength = (meters: number, unit: SurveyUnit) =>
+  unit === "m" ? `${(meters * 100).toFixed(1)} cm` : `${fromMeters(meters, unit).toFixed(3)} ${UNIT_META[unit].short}`;
+export const formatTripleUnits = (meters: number, decimals = 3) =>
+  `${fromMeters(meters, "intl_ft").toFixed(decimals)} ft · ${fromMeters(meters, "us_ft").toFixed(decimals)} sft · ${meters.toFixed(decimals)} m`;
 export const formatError = (meters: number, unit: SurveyUnit) => formatLength(meters, unit, 3);
 export const formatCoord = (meters: number, unit: SurveyUnit, decimals = 3) => fromMeters(meters, unit).toFixed(decimals);
 export const formatArea = (m2: number, unit: SurveyUnit) =>

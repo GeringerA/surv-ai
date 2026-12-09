@@ -41,7 +41,7 @@ def export_geometries_to_dxf(
     out_path: Path,
     geometries: Iterable,
     offset: Sequence[float] = (0.0, 0.0, 0.0),
-    unit: str = "m",
+    unit: str = "intl_ft",
 ) -> Path:
     """Export annotated/extracted OBBs, polylines, and polygons to an R2010 DXF file."""
     norm_unit = normalize_unit(unit)

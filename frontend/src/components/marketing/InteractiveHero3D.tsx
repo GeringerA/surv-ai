@@ -10,6 +10,7 @@ import { ArrowUpRight, Compass, Pause, Play } from "lucide-react";
 import { buildPointCloudShaderArgs } from "@/components/canvas/PointCloudShaders";
 import { CLASS_DEFINITIONS, MAX_CLASSES } from "@/lib/classes";
 import { DemoTileId, loadDemoBundle, LoadedDemoBundle } from "@/lib/demoLoader";
+import { DEFAULT_SURVEY_UNIT, formatCoord, formatDetailLength, SURVEY_UNIT_ORDER, SurveyUnit, UNIT_META } from "@/lib/units";
 
 if (typeof window !== "undefined") {
   THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
@@ -162,6 +163,7 @@ function HeroScene({
 
 export function InteractiveHero3D() {
   const [tileId, setTileId] = useState<DemoTileId>("x_nw_02");
+  const [unit, setUnit] = useState<SurveyUnit>(DEFAULT_SURVEY_UNIT);
   const [bundle, setBundle] = useState<LoadedDemoBundle | null>(null);
   const [colorMode, setColorMode] = useState<HeroColorMode>("rgb");
   const [autoOrbit, setAutoOrbit] = useState(true);
@@ -203,7 +205,10 @@ export function InteractiveHero3D() {
   );
 
   const toggleLayer = (k: LayerToggleKey) => setLayers((prev) => ({ ...prev, [k]: !prev[k] }));
-  const curbMetrics = tileId === "x_nw_02" ? "13.9 cm reveal · 14.8 cm head" : "15.2 cm reveal · 15.6 cm head";
+  const uShort = UNIT_META[unit].short;
+  const revealM = tileId === "x_nw_02" ? 0.139 : 0.152;
+  const headM = tileId === "x_nw_02" ? 0.148 : 0.156;
+  const curbMetrics = `${formatDetailLength(revealM, unit)} reveal · ${formatDetailLength(headM, unit)} head`;
 
   return (
     <div className="relative flex h-[470px] w-full flex-col overflow-hidden rounded-xl border border-white/[0.1] bg-[#07090d] shadow-[0_24px_80px_rgba(0,0,0,0.65)] lg:h-[540px]">
@@ -229,6 +234,21 @@ export function InteractiveHero3D() {
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+          <div className="flex rounded border border-white/10 bg-black/50 p-0.5" title="Display linear units (International Foot → US Survey Foot → Metric)">
+            {SURVEY_UNIT_ORDER.map((u) => (
+              <button
+                key={u}
+                type="button"
+                onClick={() => setUnit(u)}
+                title={UNIT_META[u].tooltip}
+                className={`rounded px-1.5 py-0.5 font-semibold transition-colors ${
+                  unit === u ? "bg-amber-500 text-black" : "text-zinc-400 hover:text-white"
+                }`}
+              >
+                {UNIT_META[u].short}
+              </button>
+            ))}
+          </div>
           <div className="flex rounded border border-white/10 bg-black/50 p-0.5">
             {([
               ["rgb", "RGB"],
@@ -299,11 +319,11 @@ export function InteractiveHero3D() {
           <div className="rounded border border-white/10 bg-[#080b10]/85 px-2.5 py-1.5 font-mono text-[10px] backdrop-blur-md">
             <div className="flex items-center gap-1.5 text-zinc-400">
               <Compass className="h-3 w-3 text-cyan-400" />
-              <span>Local SLAM (m) · Drag to Orbit · Scroll to Zoom</span>
+              <span>Local SLAM ({uShort}) · Drag to Orbit · Scroll to Zoom</span>
             </div>
             <div className="mt-0.5 text-zinc-200 tabular-nums">
               {hoverPt
-                ? `X ${hoverPt[0].toFixed(2)}  Y ${hoverPt[1].toFixed(2)}  Z ${hoverPt[2].toFixed(2)} m`
+                ? `X ${formatCoord(hoverPt[0], unit, 2)}  Y ${formatCoord(hoverPt[1], unit, 2)}  Z ${formatCoord(hoverPt[2], unit, 2)} ${uShort}`
                 : `${bundle ? bundle.pointCloud.point_count.toLocaleString() : "42,795"} pts · ${bundle ? bundle.geometries.length : 25} CAD breaklines`}
             </div>
           </div>

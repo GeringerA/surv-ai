@@ -8,14 +8,14 @@ const GALLERY_ITEMS = [
     tab: "X_NW_02 4-Line",
     src: "/demo/X_NW_02_hero.png",
     title: "Held-Out Urban Curb Tile (X_NW_02)",
-    caption: "4-line extraction (EOP amber, FL cyan, TOC emerald, BOC magenta) overlaid on dense mobile SLAM LiDAR. Note: g72-bayes-46 V3 pipeline preview; Gen-8 g8-bayes-110 advances curb F1 to 80.9%.",
+    caption: "4-line extraction (EOP amber, FL cyan, TOC emerald, BOC magenta) overlaid on dense mobile SLAM LiDAR. Note: g72-bayes-46 V3 pipeline preview; Gen-8 g8-bayes-110 reaches 80.9% F1 @ 0.49 ft (0.49 sft · 15 cm).",
   },
   {
     id: "xnw_profile",
     tab: "1:1 Curb Cut",
     src: "/demo/X_NW_02_side_profile.png",
     title: "1:1 True-Scale Transverse Section",
-    caption: "Vertical curb reveal (15.6 cm) and head thickness (16.4 cm) resolved at millimeter resolution before committing CAD polylines.",
+    caption: "Vertical curb reveal (0.512 ft · 0.512 sft · 15.6 cm) and head thickness (0.538 ft · 0.538 sft · 16.4 cm) resolved before committing CAD polylines.",
   },
   {
     id: "xnw_sem",
@@ -35,8 +35,8 @@ const GALLERY_ITEMS = [
     id: "alta_sheet",
     tab: "ALTA 48m Corridor",
     src: "/demo/co_springs_48m_corridor_alta_sheet.png",
-    title: "ALTA/NSPS Topo Plan Sheet (NCS CAD Layers)",
-    caption: "48 m corridor vectorized into National CAD Standard layers (V-TOPO-CURB-*, V-TOPO-DRVW, C-TOPO-MAJR/MINR, V-VEGE-TREE).",
+    title: "ALTA/NSPS Topo Plan Sheet (157.5 ft · 157.5 sft · 48 m)",
+    caption: "157.5 ft (157.5 sft · 48 m) corridor vectorized into National CAD Standard layers (V-TOPO-CURB-*, V-TOPO-DRVW, C-TOPO-MAJR/MINR, V-VEGE-TREE).",
   },
 ] as const;
 
@@ -73,7 +73,7 @@ export function FieldGallery() {
             <p className="mt-1 max-w-3xl text-xs leading-relaxed text-zinc-400">{current.caption}</p>
           </div>
           <span className="shrink-0 rounded border border-white/10 bg-black/50 px-2.5 py-1 font-mono text-[10px] text-zinc-400">
-            Local SLAM (m)
+            Local SLAM (ft · sft · m)
           </span>
         </div>
       </div>

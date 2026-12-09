@@ -8,7 +8,7 @@ import { samplePolylineAtFraction } from "@/components/canvas/GeometryOverlay";
 import { GeometricAnnotationDTO } from "@/lib/api";
 import { findClassDef } from "@/lib/classes";
 import { Vec3 } from "@/lib/spatial";
-import { fitGradeStyle, formatCoord, formatError, formatLength } from "@/lib/units";
+import { fitGradeStyle, formatCoord, formatDetailLength, formatError, formatLength, UNIT_META } from "@/lib/units";
 import { useDemoCadStore } from "@/stores/demoCadStore";
 import { useLabelStore } from "@/stores/labelStore";
 import { useViewerStore } from "@/stores/viewerStore";
@@ -329,12 +329,12 @@ export function ProfileSliceDrawer() {
             </span>
             {sliceData.revealCm !== null && (
               <span className="rounded-sm border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 tabular-nums">
-                REVEAL {sliceData.revealCm.toFixed(1)} cm
+                REVEAL {formatDetailLength(sliceData.revealCm / 100, displayUnit)}
               </span>
             )}
             {sliceData.headCm !== null && (
               <span className="rounded-sm border border-fuchsia-500/40 bg-fuchsia-500/10 px-2 py-0.5 text-[10px] font-semibold text-fuchsia-300 tabular-nums">
-                BOC HEAD {sliceData.headCm.toFixed(1)} cm
+                BOC HEAD {formatDetailLength(sliceData.headCm / 100, displayUnit)}
               </span>
             )}
           </div>
@@ -380,7 +380,7 @@ export function ProfileSliceDrawer() {
             <g key={`sx-${sTick}`}>
               <line x1={toX(sTick)} y1={padT} x2={toX(sTick)} y2={H - padB} stroke={sTick === 0 ? "#1f2937" : "#111622"} strokeWidth={1} />
               <text x={toX(sTick)} y={H - 8} textAnchor="middle" fill="#64748b" fontSize="9" fontFamily="monospace">
-                {sTick.toFixed(1)}m
+                {formatCoord(sTick, displayUnit, 1)}{UNIT_META[displayUnit].short}
               </text>
             </g>
           ))}
@@ -391,7 +391,7 @@ export function ProfileSliceDrawer() {
             return (
               <g key={`zy-${dz}`}>
                 <line x1={padL} y1={y} x2={W - padR} y2={y} stroke="#111622" strokeDasharray="3,3" />
-                <text x={6} y={y + 3} fill="#64748b" fontSize="9" fontFamily="monospace">{z.toFixed(2)}m</text>
+                <text x={6} y={y + 3} fill="#64748b" fontSize="9" fontFamily="monospace">{formatCoord(z, displayUnit, 2)}{UNIT_META[displayUnit].short}</text>
               </g>
             );
           })}

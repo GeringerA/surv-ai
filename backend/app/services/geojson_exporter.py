@@ -16,7 +16,7 @@ def export_geometries_to_geojson(
     out_path: Path,
     geometries: Iterable,
     offset: Sequence[float] = (0.0, 0.0, 0.0),
-    unit: str = "m",
+    unit: str = "intl_ft",
 ) -> Path:
     norm_unit = normalize_unit(unit)
     scale = meters_to_unit_factor(norm_unit)

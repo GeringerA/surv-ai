@@ -107,7 +107,7 @@ export function ViewportStatusBar() {
         </span>
         <span className="text-emerald-400">{s.fps} FPS</span>
         <span className="hidden rounded-sm border border-[#222225] bg-[#111113] px-1.5 py-0.5 text-[10px] text-cyan-300 xl:inline-block" title="Coordinate reference frame (ADR-002)">
-          {d.coordinateFrame} {d.demoMode ? "· Demo" : ""}
+          Local SLAM ({uShort}) {d.demoMode ? "· Demo" : ""}
         </span>
         <button
           type="button"

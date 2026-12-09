@@ -15,7 +15,7 @@ def export_classified_las(
     npz_path: Path,
     labels: np.ndarray,
     offset: Sequence[float] = (624500.0, 4832100.0, 142.0),
-    unit: str = "m",
+    unit: str = "intl_ft",
 ) -> Path:
     scale = meters_to_unit_factor(normalize_unit(unit))
     data = load_npz_cache(npz_path)

@@ -9,7 +9,7 @@ import { api, HFCatalogItem, shouldUseStaticDemoOnly, TrainedModelDTO, WS_BASE }
 import { findClassDef } from "@/lib/classes";
 import { exportGeometriesDxfClient, exportGeometriesGeojsonClient } from "@/lib/demoLoader";
 import { openProfileForGeometry } from "@/lib/geometryUtils";
-import { fitGradeStyle, formatError, METERS_PER_UNIT, UNIT_META } from "@/lib/units";
+import { fitGradeStyle, formatError, fromMeters, METERS_PER_UNIT, toMeters, UNIT_META } from "@/lib/units";
 import { cn, formatNumber } from "@/lib/utils";
 import { useDemoCadStore } from "@/stores/demoCadStore";
 import { useLabelStore } from "@/stores/labelStore";
@@ -383,7 +383,7 @@ export function RightInspector() {
                     : "AI Proposed — Uncertified"}
                 </span>
                 <span className="rounded-sm border border-[#25252b] bg-[#111115] px-1.5 py-0.5 text-zinc-400">
-                  {String(selectedGeom.attributes?.coordinate_frame || d.coordinateFrame || "Local SLAM (m)")}
+                  Local SLAM ({uShort})
                 </span>
               </div>
               <div className="flex flex-wrap gap-1">
@@ -395,11 +395,11 @@ export function RightInspector() {
               </div>
               {selectedGeom.annotation_type === "polyline" && (
                 <div className="flex flex-wrap gap-1 pt-0.5">
-                  <SmallBtn tone="cyan" onClick={() => void l.snapSelectedGeometryCorners(false)} title="Lock curb vertices onto exact 2cm concrete corners via V3 dual-profile judge">
-                    Snap 2cm Corners
+                  <SmallBtn tone="cyan" onClick={() => void l.snapSelectedGeometryCorners(false)} title="Lock curb vertices onto exact concrete corners (0.07 ft / 0.07 sft / 2 cm)">
+                    Snap Corner (0.07 ft)
                   </SmallBtn>
-                  <SmallBtn tone="amber" onClick={() => void l.snapSelectedGeometryCorners(true)} title="Snap TOC and derive coupled 15cm Back of Curb">
-                    Derive 15cm BOC
+                  <SmallBtn tone="amber" onClick={() => void l.snapSelectedGeometryCorners(true)} title="Snap TOC and derive coupled Back of Curb (0.49 ft / 0.49 sft / 15 cm)">
+                    Derive BOC (0.49 ft)
                   </SmallBtn>
                   <SmallBtn onClick={() => void l.smoothSelectedGeometry()}>Smooth</SmallBtn>
                   <SmallBtn onClick={() => void l.simplifySelectedGeometry()}>Simplify</SmallBtn>
@@ -413,8 +413,8 @@ export function RightInspector() {
                       <button type="button" onClick={() => l.setSelectedVertexIndex(vi)} className="text-left text-amber-400">V{vi}</button>
                       {[0, 1, 2].map((ax) => (
                         <input
-                          key={ax} type="number" step="0.01" value={Number(pt[ax].toFixed(3))}
-                          onChange={(e) => { const nxt: [number, number, number] = [...pt]; nxt[ax] = parseFloat(e.target.value) || 0; l.moveGeometryVertexLocal(selectedGeom.id, vi, nxt); }}
+                          key={ax} type="number" step="0.01" value={Number(fromMeters(pt[ax], v.displayUnit).toFixed(3))}
+                          onChange={(e) => { const nxt: [number, number, number] = [...pt]; nxt[ax] = toMeters(parseFloat(e.target.value) || 0, v.displayUnit); l.moveGeometryVertexLocal(selectedGeom.id, vi, nxt); }}
                           onBlur={() => void l.commitGeometryEdit(selectedGeom.id)}
                           className="w-full rounded-sm border border-[#25252b] bg-black px-1 py-0.5 text-[10px] text-zinc-200 tabular-nums"
                         />
@@ -427,9 +427,9 @@ export function RightInspector() {
               {selectedGeom.annotation_type === "obb" && selectedGeom.geometry.center && selectedGeom.geometry.size && (
                 <div className="grid grid-cols-2 gap-1 font-mono text-[10px]">
                   {([
-                    ["CX", selectedGeom.geometry.center[0], (val: number) => l.moveGeometryObbLocal(selectedGeom.id, { center: [val, selectedGeom.geometry.center![1], selectedGeom.geometry.center![2]] })],
-                    ["CY", selectedGeom.geometry.center[1], (val: number) => l.moveGeometryObbLocal(selectedGeom.id, { center: [selectedGeom.geometry.center![0], val, selectedGeom.geometry.center![2]] })],
-                    ["CZ", selectedGeom.geometry.center[2], (val: number) => l.moveGeometryObbLocal(selectedGeom.id, { center: [selectedGeom.geometry.center![0], selectedGeom.geometry.center![1], val] })],
+                    ["CX", fromMeters(selectedGeom.geometry.center[0], v.displayUnit), (val: number) => l.moveGeometryObbLocal(selectedGeom.id, { center: [toMeters(val, v.displayUnit), selectedGeom.geometry.center![1], selectedGeom.geometry.center![2]] })],
+                    ["CY", fromMeters(selectedGeom.geometry.center[1], v.displayUnit), (val: number) => l.moveGeometryObbLocal(selectedGeom.id, { center: [selectedGeom.geometry.center![0], toMeters(val, v.displayUnit), selectedGeom.geometry.center![2]] })],
+                    ["CZ", fromMeters(selectedGeom.geometry.center[2], v.displayUnit), (val: number) => l.moveGeometryObbLocal(selectedGeom.id, { center: [selectedGeom.geometry.center![0], selectedGeom.geometry.center![1], toMeters(val, v.displayUnit)] })],
                     ["Yaw°", ((selectedGeom.geometry.yaw || 0) * 180) / Math.PI, (val: number) => l.moveGeometryObbLocal(selectedGeom.id, { yaw: (val * Math.PI) / 180 })],
                   ] as const).map(([lbl, num, onUpd]) => (
                     <label key={lbl} className="flex items-center justify-between gap-1 rounded-sm border border-[#25252b] bg-black px-1.5 py-0.5">

@@ -325,17 +325,17 @@ def _export_vector(db: Session, pc_id: str, unit: str, ext: str, media_type: str
 
 
 @router.post("/pointclouds/{point_cloud_id}/export/dxf")
-def export_dxf(point_cloud_id: str, unit: str = Query(default="m"), db: Session = Depends(get_db)):
+def export_dxf(point_cloud_id: str, unit: str = Query(default="intl_ft"), db: Session = Depends(get_db)):
     return _export_vector(db, point_cloud_id, unit, "dxf", "application/dxf", export_geometries_to_dxf)
 
 
 @router.post("/pointclouds/{point_cloud_id}/export/geojson")
-def export_geojson(point_cloud_id: str, unit: str = Query(default="m"), db: Session = Depends(get_db)):
+def export_geojson(point_cloud_id: str, unit: str = Query(default="intl_ft"), db: Session = Depends(get_db)):
     return _export_vector(db, point_cloud_id, unit, "geojson", "application/geo+json", export_geometries_to_geojson)
 
 
 @router.post("/pointclouds/{point_cloud_id}/export/las")
-def export_las(point_cloud_id: str, annotator_id: str = Query(default="lead-surveyor"), unit: str = Query(default="m"), db: Session = Depends(get_db)):
+def export_las(point_cloud_id: str, annotator_id: str = Query(default="lead-surveyor"), unit: str = Query(default="intl_ft"), db: Session = Depends(get_db)):
     pc = get_or_404(db, PointCloud, point_cloud_id)
     norm_unit, layer = normalize_unit(unit), get_layer(db, point_cloud_id, annotator_id)
     labels = load_label_array(Path(layer.labels_path), pc.point_count) if layer else np.zeros(pc.point_count, dtype=np.uint8)

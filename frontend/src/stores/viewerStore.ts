@@ -98,7 +98,7 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
   profileSlice: null, limitBox: null, surfaceMesh: null, meshVisible: false, meshWireframe: false, meshLoading: false, meshError: null, meshMode: "tin_25d",
   clusterResult: null, clusterRevision: 0, selectedClusterIds: [], clusterLoading: false, clusterError: null, savingLimitBoxTile: false,
   magicMode: "auto", magicTolerance: 0.5, magicInfillEnabled: true, ...MAGIC_RESET_STATE,
-  measurePoints: [], cursorWorldPos: null, fps: 60, displayUnit: "m", cameraProjection: "perspective", navMode: "orbit", orthoMode: false, osnapEnabled: true,
+  measurePoints: [], cursorWorldPos: null, fps: 60, displayUnit: "intl_ft", cameraProjection: "perspective", navMode: "orbit", orthoMode: false, osnapEnabled: true,
   coordMode: "project", surveyPlanMode: false, flattenToGround: false, prev3dView: null, inference: { running: false, jobId: null, progress: 0, stage: "Idle", scanX: null, logs: [] },
 
   loadInitialWorkspace: async (preferredPcId) => {
@@ -136,7 +136,7 @@ export const useViewerStore = create<ViewerState>((set, get) => ({
       const [bMin, bMax] = [spatialIndex.boundsMin, spatialIndex.boundsMax];
       set({
         activePointCloud: pc, cloudData: parsed, spatialIndex, colorMode: "rgb",
-        displayUnit: !hasSaved && pc?.source_unit ? normalizeSurveyUnit(pc.source_unit) : get().displayUnit,
+        displayUnit: get().displayUnit,
         clipZRange: [Math.floor(parsed.minZ - 1), Math.ceil(parsed.maxZ + 1)], limitBox: null, ...DETAIL_RESET_STATE, flattenToGround: false,
         surfaceMesh: null, meshVisible: false, meshError: null, clusterResult: null, selectedClusterIds: [], clusterError: null,
         labelRevision: get().labelRevision + 1, measurePoints: [], loadingCloud: false,
