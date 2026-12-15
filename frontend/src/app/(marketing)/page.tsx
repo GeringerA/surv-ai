@@ -5,7 +5,7 @@ import { ArrowRight, CheckCircle2, Download, ExternalLink, Layers, Ruler, Slider
 import { InteractiveHero3D } from "@/components/marketing/InteractiveHero3D";
 
 const WANDB_REPORT_URL =
-  "https://forge.coreweave.com/wandb/geringeradam/surv-ai/reports/SurvAI-From-Raw-Mobile-LiDAR-to-Survey-Grade-3D-Curbs-ALTA-NSPS-Linework-Gen-8-Status---VmlldzoxODQyNDE1Ng==";
+  "https://forge.coreweave.com/wandb/geringeradam/surv-ai/reports/SurvAI-From-Raw-Mobile-LiDAR-to-Survey-Grade-3D-Curbs-ALTA-NSPS-Linework-Gen-8-Status---VmlldzoxODQyNDE1Ng?accessToken=gsvnj2orbaqr2r2ia90vwhlrydf1ygy84vao3ez816sa3ovbstrnofo3584nqzp9";
 
 const VALUE_CARDS = [
   {
