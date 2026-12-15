@@ -7,7 +7,7 @@ import { SpatialIndex, Vec3 } from "@/lib/spatial";
 import { normalizeSurveyUnit, SurveyUnit } from "@/lib/units";
 
 export type ColorMode = "rgb" | "elevation" | "intensity" | "classification" | "confidence" | "consensus" | "clusters" | "relief";
-export type ActiveTool = "orbit" | "cad_edit" | "measure" | "paint" | "lasso" | "magic" | "limit_box" | "obb" | "polyline" | "polygon";
+export type ActiveTool = "orbit" | "cad_edit" | "measure" | "paint" | "lasso" | "magic" | "limit_box" | "obb" | "polyline" | "polygon" | "line_extend" | "multiline_extend";
 export type CloudDisplayMode = "full" | "dimmed" | "hidden";
 export type CameraPreset = "iso" | "top" | "front" | "side";
 export type CameraProjection = "perspective" | "orthographic";

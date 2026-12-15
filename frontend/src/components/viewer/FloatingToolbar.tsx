@@ -3,7 +3,7 @@
 import React from "react";
 import {
   Activity, ArrowDownToLine, BoxSelect, Check, Crop, Lasso, Loader2, Map as MapIcon,
-  MousePointer2, Move, Paintbrush, Pentagon, Redo2, Ruler, Save, Spline, Tag, Triangle, Undo2, Wand2, X,
+  MousePointer2, Move, MoveRight, Paintbrush, Pentagon, Redo2, Rows3, Ruler, Save, Spline, Tag, Triangle, Undo2, Wand2, X,
 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 
@@ -24,6 +24,8 @@ const TOOLS: { id: ActiveTool; label: string; shortcut: string; Icon: React.Comp
   { id: "obb", label: "Box", shortcut: "O", Icon: BoxSelect },
   { id: "polyline", label: "Polyline", shortcut: "P", Icon: Spline },
   { id: "polygon", label: "Polygon", shortcut: "G", Icon: Pentagon },
+  { id: "line_extend", label: "Extend", shortcut: "T", Icon: MoveRight },
+  { id: "multiline_extend", label: "Multi-Extend", shortcut: "U", Icon: Rows3 },
 ];
 
 const PRESETS: { id: CameraPreset; label: string }[] = [
@@ -82,6 +84,9 @@ export function FloatingToolbar() {
             onClick={() => {
               v.setActiveTool(id);
               if (id === "measure") v.clearMeasurePoints();
+              if (id === "line_extend" || id === "multiline_extend") {
+                useLabelStore.getState().initExtendFromSelection(id === "multiline_extend");
+              }
             }}
             title={`${label} [${shortcut}]`}
             className={cn(

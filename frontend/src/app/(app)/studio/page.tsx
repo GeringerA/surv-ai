@@ -14,6 +14,7 @@ import { LimitBoxHud } from "@/components/viewer/LimitBoxHud";
 import { MagicHud } from "@/components/viewer/MagicHud";
 import { ProfileSliceDrawer } from "@/components/viewer/ProfileSliceDrawer";
 import { RightInspector } from "@/components/viewer/RightInspector";
+import { LineExtendHud } from "@/components/viewer/LineExtendHud";
 import { TraceHud } from "@/components/viewer/TraceHud";
 import { ViewportStatusBar } from "@/components/viewer/ViewportStatusBar";
 import { api, LocalLasInspectDTO } from "@/lib/api";
@@ -43,6 +44,8 @@ const TOOL_KEYS: Record<string, ActiveTool> = {
   o: "obb",
   p: "polyline",
   g: "polygon",
+  t: "line_extend",
+  u: "multiline_extend",
 };
 
 const UNIT_ITEMS: { id: SurveyUnit; label: string; tip: string }[] = SURVEY_UNIT_ORDER.map((u) => ({
@@ -128,6 +131,7 @@ export default function StudioPage() {
         e.preventDefault();
         if (vs.profileSlice?.open) { vs.closeProfileSlice(); ls.showHistoryToast("Closed profile"); return; }
         if (ls.draftVertices.length > 0) { ls.clearDraftVertices(); ls.showHistoryToast("Cancelled draft"); return; }
+        if (ls.extendTargets.length > 0) { ls.clearExtendSession(); ls.showHistoryToast("Cleared extend selection"); return; }
         if (vs.magicSelectedIndices.length > 0) { vs.clearMagicSelection(); ls.showHistoryToast("Cleared magic selection"); return; }
         if (vs.measurePoints.length > 0) { vs.clearMeasurePoints(); ls.showHistoryToast("Cleared measurement"); return; }
         if (ls.selectedGeometryId || vs.selectedClusterIds.length > 0) {
@@ -145,7 +149,31 @@ export default function StudioPage() {
 
       if (e.key === "F8") { e.preventDefault(); return vs.toggleOrthoMode(); }
       if (e.key === "F3") { e.preventDefault(); return vs.toggleOsnapEnabled(); }
-      if (key in TOOL_KEYS) return vs.setActiveTool(TOOL_KEYS[key]);
+      if (key in TOOL_KEYS) {
+        const nextTool = TOOL_KEYS[key];
+        vs.setActiveTool(nextTool);
+        if (nextTool === "line_extend" || nextTool === "multiline_extend") {
+          ls.initExtendFromSelection(nextTool === "multiline_extend");
+        }
+        return;
+      }
+      if (vs.activeTool === "line_extend" || vs.activeTool === "multiline_extend") {
+        if (e.key === "Tab") {
+          e.preventDefault();
+          if (ls.extendPreview && !ls.extendPreview.guided && ls.extendPreview.tracks.some((tr) => tr.added.length > 0)) {
+            return void ls.commitExtendPreview();
+          }
+          return ls.refreshExtendPreview(null);
+        }
+        if (key === "enter") {
+          e.preventDefault();
+          return void ls.commitExtendPreview();
+        }
+        if (key === "r") {
+          e.preventDefault();
+          return ls.flipExtendEnds();
+        }
+      }
       if (key === "x") return e.shiftKey ? vs.clearLimitBox() : vs.setActiveTool("limit_box");
       if (key === "f") {
         if (e.shiftKey) return vs.toggleFlattenToGround();
@@ -285,6 +313,7 @@ export default function StudioPage() {
           <LimitBoxHud />
           <MagicHud />
           <TraceHud />
+          <LineExtendHud />
           {l.historyToast && (
             <div className="pointer-events-none absolute top-3 left-1/2 z-30 -translate-x-1/2 rounded-sm border border-amber-500/50 bg-[#0a0a0d]/95 px-3 py-1 font-mono text-[11px] text-amber-300 shadow-lg">
               {l.historyToast}

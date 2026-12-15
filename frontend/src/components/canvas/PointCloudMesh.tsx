@@ -12,6 +12,7 @@ import { findClassDef, MAX_CLASSES } from "@/lib/classes";
 import { isCameraInteracting, subscribeCameraInteraction } from "@/lib/cameraPerf";
 import { registerLassoSelector } from "@/lib/lassoBridge";
 import { applyOrthoConstraint, findCadOsnap, OsnapHit } from "@/lib/osnap";
+import { findNearestPolylineEndpoint } from "@/lib/lineExtend";
 import { snapFirstClick, traceSmartPath } from "@/lib/smartTrace";
 import { Vec3 } from "@/lib/spatial";
 import { formatBearing, formatLength } from "@/lib/units";
@@ -77,6 +78,7 @@ export function PointCloudMesh({ setOrbitEnabled }: { setOrbitEnabled: (enabled:
   const rightClickRef = useRef<{ x: number; y: number } | null>(null);
   const lastHoverMoveRef = useRef(0);
   const lastTracePreviewTsRef = useRef(0);
+  const lastExtendPreviewTsRef = useRef(0);
   const lastHoverPosRef = useRef({ x: -1, y: -1 });
   const paintingRef = useRef(false);
   const strokeClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -364,6 +366,20 @@ export function PointCloudMesh({ setOrbitEnabled }: { setOrbitEnabled: (enabled:
         setTracePreviewPts((p) => (p.length > 0 ? [] : p));
       }
 
+      if ((vStore.activeTool === "line_extend" || vStore.activeTool === "multiline_extend") && pt && lHover.extendTargets.length > 0) {
+        const now = performance.now();
+        if (now - lastExtendPreviewTsRef.current >= 60) {
+          lastExtendPreviewTsRef.current = now;
+          const masterTarget = lHover.extendPreview
+            ? lHover.extendTargets.find((t) => t.geomId === lHover.extendPreview?.masterGeomId) || lHover.extendTargets[0]
+            : lHover.extendTargets[0];
+          const dx = pt[0] - masterTarget.anchor[0], dy = pt[1] - masterTarget.anchor[1];
+          const fwdDist = dx * masterTarget.tangent2D[0] + dy * masterTarget.tangent2D[1];
+          const totDist = Math.hypot(dx, dy);
+          if (totDist >= 0.65 && fwdDist > 0.25) lHover.refreshExtendPreview(pt);
+        }
+      }
+
       vStore.setCursorWorldPos(pt);
       const { cloud } = isIdle ? activePair(vStore) : { cloud: vStore.cloudData };
       if (picked && picked.index >= 0 && cloud) {
@@ -377,6 +393,29 @@ export function PointCloudMesh({ setOrbitEnabled }: { setOrbitEnabled: (enabled:
       if (e.button !== 0) return;
       const vState = useViewerStore.getState(), lState = useLabelStore.getState(), tool = vState.activeTool;
       if (tool === "orbit" || tool === "lasso" || tool === "cad_edit") return;
+      if (tool === "line_extend" || tool === "multiline_extend") {
+        const rect = gl.domElement.getBoundingClientRect();
+        const rc = new THREE.Raycaster();
+        rc.setFromCamera(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1), camera);
+        const epHit = findNearestPolylineEndpoint(
+          [rc.ray.origin.x, rc.ray.origin.y, rc.ray.origin.z],
+          [rc.ray.direction.x, rc.ray.direction.y, rc.ray.direction.z],
+          lState.geometries,
+          1.15
+        );
+        if (epHit) {
+          const isBridgeTarget = lState.extendPreview?.tracks.some((tr) => tr.bridgeTargetId === epHit.geomId);
+          if (isBridgeTarget) void lState.commitExtendPreview();
+          else lState.setExtendTargetFromClick(epHit.geomId, epHit.end, tool === "multiline_extend", e.shiftKey);
+          return;
+        }
+        const pickedExt = pickAtClientXY(e.clientX, e.clientY);
+        if (pickedExt && lState.extendTargets.length > 0) {
+          lState.refreshExtendPreview(pickedExt.point);
+          void lState.commitExtendPreview();
+        }
+        return;
+      }
       const picked = pickAtClientXY(e.clientX, e.clientY);
       if (!picked) return;
       const pt = picked.point;
@@ -414,6 +453,11 @@ export function PointCloudMesh({ setOrbitEnabled }: { setOrbitEnabled: (enabled:
         rightClickRef.current = null;
         const tool = useViewerStore.getState().activeTool;
         if (d < 4 && (tool === "polyline" || tool === "polygon")) void useLabelStore.getState().commitDraftGeometry(tool);
+        if (d < 4 && (tool === "line_extend" || tool === "multiline_extend")) {
+          const ls = useLabelStore.getState();
+          if (ls.extendPreview?.tracks.some((tr) => tr.added.length > 0)) void ls.commitExtendPreview();
+          else ls.clearExtendSession();
+        }
       }
       if (magicScribbleRef.current) {
         const st = magicScribbleRef.current; magicScribbleRef.current = null; setMagicStrokePts([]); setOrbitEnabled(true);
@@ -433,6 +477,7 @@ export function PointCloudMesh({ setOrbitEnabled }: { setOrbitEnabled: (enabled:
     const onDblClick = (e: MouseEvent) => {
       const tool = useViewerStore.getState().activeTool;
       if (tool === "polyline" || tool === "polygon") { void useLabelStore.getState().commitDraftGeometry(tool); return; }
+      if (tool === "line_extend" || tool === "multiline_extend") { void useLabelStore.getState().commitExtendPreview(); return; }
       if (tool === "orbit") {
         const hit = pickAtClientXY(e.clientX, e.clientY);
         if (hit) useViewerStore.getState().setOrbitPivot(hit.point, 0.28);
@@ -506,8 +551,8 @@ export function PointCloudMesh({ setOrbitEnabled }: { setOrbitEnabled: (enabled:
         </group>
       )}
 
-      {(vs.activeTool === "polyline" || vs.activeTool === "polygon" || vs.activeTool === "obb") && hoverPoint && !activeOsnap && (
-        <mesh position={hoverPoint}><sphereGeometry args={[0.2, 12, 12]} /><meshBasicMaterial color="#f59e0b" /></mesh>
+      {(vs.activeTool === "polyline" || vs.activeTool === "polygon" || vs.activeTool === "obb" || vs.activeTool === "line_extend" || vs.activeTool === "multiline_extend") && hoverPoint && !activeOsnap && (
+        <mesh position={hoverPoint}><sphereGeometry args={[0.2, 12, 12]} /><meshBasicMaterial color={vs.activeTool === "line_extend" || vs.activeTool === "multiline_extend" ? "#10b981" : "#f59e0b"} /></mesh>
       )}
 
       {rubberAnchor && hoverPoint && Math.hypot(rDx, rDy, rDz) > 0.01 && (

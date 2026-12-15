@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Activity, Check, Cpu, Download, Eye, EyeOff, FolderSync, Layers, Loader2, Play, RefreshCw, RotateCcw, Sparkles, Trash2, Users } from "lucide-react";
+import { Activity, Check, Cpu, Download, Eye, EyeOff, FolderSync, Layers, Loader2, MoveRight, Play, RefreshCw, RotateCcw, Rows3, Sparkles, Trash2, Users } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 
 import { PanelSection, PillGroup, SliderRow, SmallBtn, StatRow } from "@/components/ui/Mini";
@@ -9,6 +9,7 @@ import { api, HFCatalogItem, shouldUseStaticDemoOnly, TrainedModelDTO, WS_BASE }
 import { findClassDef } from "@/lib/classes";
 import { exportGeometriesDxfClient, exportGeometriesGeojsonClient } from "@/lib/demoLoader";
 import { openProfileForGeometry } from "@/lib/geometryUtils";
+import { isExtendablePolyline } from "@/lib/lineExtend";
 import { fitGradeStyle, formatError, fromMeters, METERS_PER_UNIT, toMeters, UNIT_META } from "@/lib/units";
 import { cn, formatNumber } from "@/lib/utils";
 import { useDemoCadStore } from "@/stores/demoCadStore";
@@ -88,7 +89,7 @@ export function RightInspector() {
   const [clustAssignMsg, setClustAssignMsg] = useState<string | null>(null);
 
   const v = useViewerStore(useShallow((s) => ({
-    activePointCloud: s.activePointCloud, inference: s.inference, setInferenceState: s.setInferenceState,
+    activePointCloud: s.activePointCloud, setActiveTool: s.setActiveTool, inference: s.inference, setInferenceState: s.setInferenceState,
     reloadPointCloudBinary: s.reloadPointCloudBinary, setColorMode: s.setColorMode, showAiGhost: s.showAiGhost,
     setShowAiGhost: s.setShowAiGhost, cadCategoryFilter: s.cadCategoryFilter, setCadCategoryFilter: s.setCadCategoryFilter,
     isolateSelectedCad: s.isolateSelectedCad, setIsolateSelectedCad: s.setIsolateSelectedCad, showBoundingBoxes: s.showBoundingBoxes,
@@ -104,7 +105,7 @@ export function RightInspector() {
     deleteGeometryVertex: s.deleteGeometryVertex, approveGeometry: s.approveGeometry, revertGeometry: s.revertGeometry,
     loadGeometries: s.loadGeometries, evaluateAllFits: s.evaluateAllFits, evaluatingFits: s.evaluatingFits,
     smoothSelectedGeometry: s.smoothSelectedGeometry, simplifySelectedGeometry: s.simplifySelectedGeometry,
-    snapSelectedGeometryCorners: s.snapSelectedGeometryCorners, runGen8Extract: s.runGen8Extract,
+    snapSelectedGeometryCorners: s.snapSelectedGeometryCorners, initExtendFromSelection: s.initExtendFromSelection, runGen8Extract: s.runGen8Extract,
     hitlSummary: s.hitlSummary, loadHitlSummary: s.loadHitlSummary, syncCadToLabels: s.syncCadToLabels, syncingLabels: s.syncingLabels,
     lastSyncResult: s.lastSyncResult, annotators: s.annotators, activeAnnotatorId: s.activeAnnotatorId, setActiveAnnotator: s.setActiveAnnotator,
     consensus: s.consensus, loadConsensus: s.loadConsensus, resolveConsensus: s.resolveConsensus,
@@ -424,6 +425,30 @@ export function RightInspector() {
                   </SmallBtn>
                   <SmallBtn onClick={() => void l.smoothSelectedGeometry()}>Smooth</SmallBtn>
                   <SmallBtn onClick={() => void l.simplifySelectedGeometry()}>Simplify</SmallBtn>
+                  {isExtendablePolyline(selectedGeom) && (
+                    <>
+                      <SmallBtn
+                        tone="emerald"
+                        onClick={() => {
+                          v.setActiveTool("line_extend");
+                          l.initExtendFromSelection(false);
+                        }}
+                        title="Extend this polyline along the 3D point cloud [T]"
+                      >
+                        <MoveRight className="h-3 w-3" /> Extend
+                      </SmallBtn>
+                      <SmallBtn
+                        tone="cyan"
+                        onClick={() => {
+                          v.setActiveTool("multiline_extend");
+                          l.initExtendFromSelection(true);
+                        }}
+                        title="Multi-Line Extend parallel corridor bundle [U]"
+                      >
+                        <Rows3 className="h-3 w-3" /> Multi-Extend
+                      </SmallBtn>
+                    </>
+                  )}
                 </div>
               )}
               {selectedGeom.geometry.vertices && (

@@ -2,8 +2,19 @@ import { create } from "zustand";
 import { api, AnnotatorDTO, ConsensusMetricsDTO, GeometricAnnotationDTO, HitlSummaryDTO } from "@/lib/api";
 import { CLASS_DEFINITIONS, ClassDefinition, hexToRgbFloat } from "@/lib/classes";
 import { snapPolylineCornersLocal } from "@/lib/demoLoader";
-import { autoFollowFeature, simplifyPolyline3D, smoothPolyline3D, TraceFeatureMode } from "@/lib/smartTrace";
+import {
+  buildExtendedVertices,
+  buildExtendTarget,
+  computeMultiLineExtend,
+  ExtendTarget,
+  findParallelCorridorBundle,
+  isExtendablePolyline,
+  LineEnd,
+  MultiLineExtendPreview,
+} from "@/lib/lineExtend";
+import { autoFollowFeature, computePolylineLength3D, simplifyPolyline3D, smoothPolyline3D, TraceFeatureMode } from "@/lib/smartTrace";
 import { Vec3 } from "@/lib/spatial";
+import { formatLength } from "@/lib/units";
 import { useViewerStore } from "@/stores/viewerStore";
 
 export interface LabelAction { indices: number[]; prevLabels: number[]; nextLabels: number[] }
@@ -12,6 +23,7 @@ export type UndoEntry =
   | { kind: "geom_create"; label: string; geom: GeometricAnnotationDTO }
   | { kind: "geom_delete"; label: string; geom: GeometricAnnotationDTO }
   | { kind: "geom_update"; label: string; id: string; prev: GeometricAnnotationDTO; next: GeometricAnnotationDTO }
+  | { kind: "geom_batch_update"; label: string; updates: { id: string; prev: GeometricAnnotationDTO; next: GeometricAnnotationDTO }[] }
   | { kind: "magic_erase"; label: string };
 
 const TRACE_LABEL_META: Record<TraceFeatureMode, { ftype: string; title: string }> = {
@@ -36,6 +48,14 @@ interface LabelState {
   traceMode: TraceFeatureMode;
   traceStepM: number;
   traceStatusMsg: string | null;
+
+  extendTargets: ExtendTarget[];
+  extendPreview: MultiLineExtendPreview | null;
+  extendStepM: number;
+  extendMaxDistM: number;
+  extendLockSpacing: boolean;
+  extendAutoGroup: boolean;
+  extendStatusMsg: string | null;
 
   undoStack: UndoEntry[];
   redoStack: UndoEntry[];
@@ -107,6 +127,17 @@ interface LabelState {
   smoothSelectedGeometry: () => Promise<void>;
   simplifySelectedGeometry: () => Promise<void>;
   snapSelectedGeometryCorners: (deriveBoc?: boolean) => Promise<void>;
+  initExtendFromSelection: (multi: boolean) => void;
+  setExtendTargetFromClick: (geomId: string, end: LineEnd, multi: boolean, toggleMember?: boolean) => void;
+  removeExtendTarget: (geomId: string) => void;
+  flipExtendEnds: () => void;
+  clearExtendSession: () => void;
+  setExtendStepM: (stepM: number) => void;
+  setExtendMaxDistM: (distM: number) => void;
+  setExtendLockSpacing: (v: boolean) => void;
+  setExtendAutoGroup: (v: boolean) => void;
+  refreshExtendPreview: (guidePt?: Vec3 | null) => void;
+  commitExtendPreview: () => Promise<void>;
   runGen8Extract: (includeAlta?: boolean) => Promise<void>;
   loadHitlSummary: (pointCloudId: string) => Promise<void>;
   syncCadToLabels: (geometryIds?: string[]) => Promise<void>;
@@ -220,6 +251,24 @@ async function applyHistory(dir: "undo" | "redo", get: () => LabelState, set: (f
       : await api.updateGeometry(entry.id, { annotator_id: get().activeAnnotatorId, class_id: target.class_id, label: target.label, geometry: target.geometry as Record<string, unknown>, review_status: target.review_status }).catch(() => target);
     set((s) => ({ geometries: s.geometries.map((g) => (g.id === entry.id ? updated : g)) }));
     if (pc) await get().loadHitlSummary(pc.id);
+  } else if (entry.kind === "geom_batch_update") {
+    const pc = viewer.activePointCloud;
+    const offline = isDemoCloud(pc?.id);
+    const nextById = new Map<string, GeometricAnnotationDTO>();
+    for (const u of entry.updates) {
+      const target = dir === "undo" ? u.prev : u.next;
+      const updated = offline || isDemoCloud(u.id)
+        ? target
+        : await api.updateGeometry(u.id, { annotator_id: get().activeAnnotatorId, class_id: target.class_id, label: target.label, geometry: target.geometry as Record<string, unknown>, review_status: target.review_status }).catch(() => target);
+      nextById.set(u.id, updated);
+    }
+    set((s) => ({
+      geometries: s.geometries.map((g) => nextById.get(g.id) ?? g),
+      extendTargets: [],
+      extendPreview: null,
+      extendStatusMsg: null,
+    }));
+    if (pc) await get().loadHitlSummary(pc.id);
   }
   get().showHistoryToast(`${dir === "undo" ? "Undid" : "Redid"}: ${entry.label}`);
 }
@@ -229,6 +278,7 @@ export const useLabelStore = create<LabelState>((set, get) => ({
   activeClass: 3, brushRadius: 0.65, brushMode: "paint",
   snapToClass: true, orthoSnapEnabled: true, autoTraceEnabled: true,
   traceMode: "curb_flowline", traceStepM: 0.55, traceStatusMsg: null,
+  extendTargets: [], extendPreview: null, extendStepM: 0.6096, extendMaxDistM: 9.144, extendLockSpacing: false, extendAutoGroup: true, extendStatusMsg: null,
   undoStack: [], redoStack: [], draftUndoStack: [], draftRedoStack: [], historyToast: null,
   dirtyIndices: new Set<number>(), savingLabels: false,
   geometries: [], selectedGeometryId: null, selectedVertexIndex: null, draftVertices: [],
@@ -274,7 +324,7 @@ export const useLabelStore = create<LabelState>((set, get) => ({
     set({ historyToast: msg });
     _toastTimer = setTimeout(() => set({ historyToast: null }), 1800);
   },
-  resetHistory: () => set({ undoStack: [], redoStack: [], dirtyIndices: new Set(), draftVertices: [], draftUndoStack: [], draftRedoStack: [] }),
+  resetHistory: () => set({ undoStack: [], redoStack: [], dirtyIndices: new Set(), draftVertices: [], draftUndoStack: [], draftRedoStack: [], extendTargets: [], extendPreview: null, extendStatusMsg: null }),
   recordMagicEraseAction: (count) => set((s) => pushEntry(s, { kind: "magic_erase", label: `Magic Erase (${count} pts)` })),
   recordCreatedGeometry: (geom) => set((s) => pushEntry(s, { kind: "geom_create", label: geom.label, geom })),
   restoreGeometryLocal: (geom) => set((s) => ({ geometries: s.geometries.map((g) => (g.id === geom.id ? geom : g)) })),
@@ -535,6 +585,188 @@ export const useLabelStore = create<LabelState>((set, get) => ({
       await get().loadHitlSummary(pc.id);
     }
     get().showHistoryToast(`V3 corner-locked ${res.snappedStations} stations`);
+  },
+  initExtendFromSelection: (multi) => {
+    const { extendTargets, selectedGeometryId, geometries, extendAutoGroup } = get();
+    if (extendTargets.length > 0) {
+      let next = extendTargets;
+      if (multi && next.length === 1 && extendAutoGroup) {
+        next = findParallelCorridorBundle(next[0], geometries);
+      } else if (!multi && next.length > 1) {
+        const match = (selectedGeometryId && next.find((t) => t.geomId === selectedGeometryId)) || next[0];
+        next = [match];
+      }
+      set({ extendTargets: next });
+      get().refreshExtendPreview(null);
+      return;
+    }
+    const sel = geometries.find((g) => g.id === selectedGeometryId);
+    if (!sel || !isExtendablePolyline(sel)) return;
+    const seed = buildExtendTarget(sel, "end");
+    if (!seed) return;
+    const targets = multi && extendAutoGroup ? findParallelCorridorBundle(seed, geometries) : [seed];
+    set({ extendTargets: targets, extendStatusMsg: null });
+    get().refreshExtendPreview(null);
+  },
+  setExtendTargetFromClick: (geomId, end, multi, toggleMember = false) => {
+    const { geometries, extendTargets, extendAutoGroup } = get();
+    const geom = geometries.find((g) => g.id === geomId);
+    if (!geom || !isExtendablePolyline(geom)) return;
+
+    if (multi && toggleMember && extendTargets.length > 0) {
+      if (extendTargets.some((t) => t.geomId === geomId)) {
+        const remaining = extendTargets.filter((t) => t.geomId !== geomId);
+        set({ extendTargets: remaining, extendPreview: null, extendStatusMsg: remaining.length === 0 ? null : get().extendStatusMsg });
+        if (remaining.length > 0) get().refreshExtendPreview(null);
+        return;
+      }
+      const refT = extendTargets[0].tangent2D;
+      const candA = buildExtendTarget(geom, end);
+      const candB = buildExtendTarget(geom, end === "end" ? "start" : "end");
+      const dotA = candA ? candA.tangent2D[0] * refT[0] + candA.tangent2D[1] * refT[1] : -1;
+      const dotB = candB ? candB.tangent2D[0] * refT[0] + candB.tangent2D[1] * refT[1] : -1;
+      const picked = dotB > dotA + 0.1 ? candB : candA;
+      if (!picked) return;
+      set({ extendTargets: [...extendTargets.slice(0, 5), picked], selectedGeometryId: geomId });
+      get().refreshExtendPreview(null);
+      return;
+    }
+
+    const seed = buildExtendTarget(geom, end);
+    if (!seed) return;
+    const targets = multi && extendAutoGroup ? findParallelCorridorBundle(seed, geometries) : [seed];
+    set({ extendTargets: targets, selectedGeometryId: geomId, selectedVertexIndex: null });
+    get().refreshExtendPreview(null);
+  },
+  removeExtendTarget: (geomId) => {
+    const remaining = get().extendTargets.filter((t) => t.geomId !== geomId);
+    set({ extendTargets: remaining, extendPreview: null, extendStatusMsg: remaining.length === 0 ? null : get().extendStatusMsg });
+    if (remaining.length > 0) get().refreshExtendPreview(null);
+  },
+  flipExtendEnds: () => {
+    const { extendTargets, geometries, extendAutoGroup } = get();
+    if (extendTargets.length === 0) return;
+    const flipped = extendTargets
+      .map((t) => {
+        const g = geometries.find((item) => item.id === t.geomId);
+        return g ? buildExtendTarget(g, t.end === "end" ? "start" : "end") : null;
+      })
+      .filter((t): t is ExtendTarget => Boolean(t));
+    const tool = useViewerStore.getState().activeTool;
+    const next = tool === "multiline_extend" && flipped.length === 1 && extendAutoGroup ? findParallelCorridorBundle(flipped[0], geometries) : flipped;
+    set({ extendTargets: next });
+    get().refreshExtendPreview(null);
+  },
+  clearExtendSession: () => set({ extendTargets: [], extendPreview: null, extendStatusMsg: null }),
+  setExtendStepM: (stepM) => {
+    set({ extendStepM: Math.max(0.2, Math.min(2.5, stepM)) });
+    if (get().extendTargets.length > 0) get().refreshExtendPreview(null);
+  },
+  setExtendMaxDistM: (distM) => {
+    set({ extendMaxDistM: Math.max(1.5, Math.min(35, distM)) });
+    if (get().extendTargets.length > 0) get().refreshExtendPreview(null);
+  },
+  setExtendLockSpacing: (extendLockSpacing) => {
+    set({ extendLockSpacing });
+    if (get().extendTargets.length > 0) get().refreshExtendPreview(null);
+  },
+  setExtendAutoGroup: (extendAutoGroup) => {
+    const { extendTargets, geometries } = get();
+    const tool = useViewerStore.getState().activeTool;
+    let next = extendTargets;
+    if (tool === "multiline_extend" && extendAutoGroup && extendTargets.length === 1) {
+      next = findParallelCorridorBundle(extendTargets[0], geometries);
+    }
+    set({ extendAutoGroup, extendTargets: next });
+    if (next.length > 0) get().refreshExtendPreview(null);
+  },
+  refreshExtendPreview: (guidePt = null) => {
+    const { extendTargets, geometries, extendStepM, extendMaxDistM, extendLockSpacing } = get();
+    if (extendTargets.length === 0) {
+      set({ extendPreview: null, extendStatusMsg: null });
+      return;
+    }
+    const vs = useViewerStore.getState();
+    const useDet = Boolean(vs.limitBox?.enabled && vs.detailEnabled && vs.detailCloudData && vs.detailSpatialIndex);
+    const cloud = useDet ? vs.detailCloudData : vs.cloudData;
+    const sIdx = useDet ? vs.detailSpatialIndex : vs.spatialIndex;
+    if (!cloud || !sIdx) {
+      set({ extendPreview: null, extendStatusMsg: "Point cloud not loaded" });
+      return;
+    }
+    const preview = computeMultiLineExtend(cloud, sIdx, extendTargets, geometries, {
+      stepM: extendStepM,
+      maxDistM: extendMaxDistM,
+      guidePt,
+      lockSpacing: extendLockSpacing,
+    });
+    if (!preview || preview.tracks.every((t) => t.added.length === 0)) {
+      set({ extendPreview: preview, extendStatusMsg: "Feature ended — try Flip Ends [R] or click ahead" });
+      return;
+    }
+    const hasBridge = preview.tracks.some((t) => t.stopReason === "bridged");
+    const status = `${preview.tracks.length} line${preview.tracks.length > 1 ? "s" : ""} · +${formatLength(preview.totalAddedLengthM, vs.displayUnit, 1)}${hasBridge ? " • Bridge ready" : ""}`;
+    set({ extendPreview: preview, extendStatusMsg: status });
+  },
+  commitExtendPreview: async () => {
+    const { extendPreview, extendTargets, geometries, activeAnnotatorId } = get();
+    const vs = useViewerStore.getState();
+    const pc = vs.activePointCloud;
+    if (!pc || !extendPreview) return;
+
+    const validTracks = extendPreview.tracks.filter((t) => t.added.length > 0);
+    if (validTracks.length === 0) {
+      get().showHistoryToast("Nothing to extend at current heading");
+      return;
+    }
+
+    const offline = isDemoCloud(pc.id);
+    const batchUpdates: { id: string; prev: GeometricAnnotationDTO; next: GeometricAnnotationDTO }[] = [];
+    const nextById = new Map<string, GeometricAnnotationDTO>();
+
+    for (const tr of validTracks) {
+      const prev = geometries.find((g) => g.id === tr.geomId);
+      if (!prev?.geometry.vertices) continue;
+      const nextVerts = buildExtendedVertices(prev.geometry.vertices, tr.end, tr.added);
+      const nextLen = Number(computePolylineLength3D(nextVerts).toFixed(3));
+      const patched = applyLocalGeomPatch(prev, {
+        geometry: { ...prev.geometry, vertices: nextVerts },
+        review_status: "corrected",
+      });
+      patched.attributes = { ...(patched.attributes || {}), length_m: nextLen };
+      const updated = offline || isDemoCloud(prev.id)
+        ? patched
+        : await api.updateGeometry(prev.id, { annotator_id: activeAnnotatorId, geometry: patched.geometry as Record<string, unknown>, review_status: "corrected" }).catch(() => patched);
+      batchUpdates.push({ id: prev.id, prev, next: updated });
+      nextById.set(prev.id, updated);
+    }
+
+    if (batchUpdates.length === 0) return;
+
+    const updatedGeoms = geometries.map((g) => nextById.get(g.id) ?? g);
+    const nextTargets: ExtendTarget[] = [];
+    for (const t of extendTargets) {
+      const g = nextById.get(t.geomId) ?? updatedGeoms.find((item) => item.id === t.geomId);
+      if (!g) continue;
+      const refreshed = buildExtendTarget(g, t.end);
+      if (refreshed) nextTargets.push(refreshed);
+    }
+
+    const toastLabel =
+      batchUpdates.length === 1
+        ? `Extended ${batchUpdates[0].next.label} (+${formatLength(extendPreview.totalAddedLengthM, vs.displayUnit, 1)})`
+        : `Extended ${batchUpdates.length} lines (+${formatLength(extendPreview.totalAddedLengthM, vs.displayUnit, 1)})`;
+
+    set((s) => ({
+      ...pushEntry(s, { kind: "geom_batch_update", label: toastLabel, updates: batchUpdates }),
+      geometries: updatedGeoms,
+      extendTargets: nextTargets,
+      extendPreview: null,
+    }));
+
+    await get().loadHitlSummary(pc.id);
+    get().showHistoryToast(toastLabel);
+    if (nextTargets.length > 0) get().refreshExtendPreview(null);
   },
   runGen8Extract: async (includeAlta = true) => {
     const pc = useViewerStore.getState().activePointCloud;

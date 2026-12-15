@@ -126,11 +126,15 @@ function CalloutBadge({ pos, callout }: { pos: Vec3; callout: NonNullable<Return
 export function GeometryOverlay({ setOrbitEnabled }: { setOrbitEnabled: (enabled: boolean) => void }) {
   const { camera, gl } = useThree();
 
-  const { geometries, selectedId, selectedVertexIdx, selectGeometry, setSelectedVertexIndex, insertGeometryVertex, draftVertices, activeClass, classes } = useLabelStore(
+  const {
+    geometries, selectedId, selectedVertexIdx, selectGeometry, setSelectedVertexIndex, insertGeometryVertex,
+    draftVertices, activeClass, classes, extendTargets, extendPreview, setExtendTargetFromClick,
+  } = useLabelStore(
     useShallow((s) => ({
       geometries: s.geometries, selectedId: s.selectedGeometryId, selectedVertexIdx: s.selectedVertexIndex,
       selectGeometry: s.selectGeometry, setSelectedVertexIndex: s.setSelectedVertexIndex,
       insertGeometryVertex: s.insertGeometryVertex, draftVertices: s.draftVertices, activeClass: s.activeClass, classes: s.classes,
+      extendTargets: s.extendTargets, extendPreview: s.extendPreview, setExtendTargetFromClick: s.setExtendTargetFromClick,
     }))
   );
   const { activeTool, showAiGhost, showFeatureLabels, showBoundingBoxes, visibleClasses, hoveredId, setHoveredGeometryId, cadCategoryFilter, isolateSelectedCad, profileSlice, displayUnit, flattenToGround, cloudMinZ } = useViewerStore(
@@ -147,6 +151,7 @@ export function GeometryOverlay({ setOrbitEnabled }: { setOrbitEnabled: (enabled
     useShallow((s) => ({ cadXrayMode: s.cadXrayMode, cadLineScale: s.cadLineScale, stationFraction: s.stationFraction }))
   );
 
+  const isExtendMode = activeTool === "line_extend" || activeTool === "multiline_extend";
   const flatZ = cloudMinZ + 0.08;
   const toRenderPt = (v: Vec3): Vec3 => (flattenToGround ? [v[0], v[1], flatZ] : v);
   const dragStateRef = useRef<{
@@ -257,7 +262,7 @@ export function GeometryOverlay({ setOrbitEnabled }: { setOrbitEnabled: (enabled
           const linePts = (isPoly ? [...verts, verts[0]] : verts).map(toRenderPt);
           const gv = ghost?.vertices || [];
           const ghostPts = gv.length >= 2 ? (isPoly ? [...gv, gv[0]] : gv).map(toRenderPt) : null;
-          const mids = isSel
+          const mids = !isExtendMode && isSel
             ? Array.from({ length: isPoly ? verts.length : verts.length - 1 }, (_, i) => {
                 const a = verts[i], b = verts[(i + 1) % verts.length];
                 const mPos: Vec3 = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5];
@@ -274,7 +279,17 @@ export function GeometryOverlay({ setOrbitEnabled }: { setOrbitEnabled: (enabled
                 dashed={isRoof || ftype === "contour_minor"} dashSize={0.5} gapSize={0.28}
                 depthTest={!cadXrayMode} renderOrder={cadXrayMode ? 12 : 1}
                 onPointerOver={(e) => { e.stopPropagation(); setHoveredGeometryId(g.id); }} onPointerOut={() => setHoveredGeometryId(null)}
-                onClick={(e) => { e.stopPropagation(); selectGeometry(g.id); }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (isExtendMode && !isPoly) {
+                    const pFirst = verts[0], pLast = verts[verts.length - 1];
+                    const dStart = Math.hypot(e.point.x - pFirst[0], e.point.y - pFirst[1], e.point.z - pFirst[2]);
+                    const dEnd = Math.hypot(e.point.x - pLast[0], e.point.y - pLast[1], e.point.z - pLast[2]);
+                    setExtendTargetFromClick(g.id, dStart < dEnd ? "start" : "end", activeTool === "multiline_extend", e.shiftKey);
+                    return;
+                  }
+                  selectGeometry(g.id);
+                }}
               />
               {verts.map((v, idx) => {
                 const activeV = isSel && selectedVertexIdx === idx;
@@ -284,6 +299,11 @@ export function GeometryOverlay({ setOrbitEnabled }: { setOrbitEnabled: (enabled
                     onPointerOver={(e) => { e.stopPropagation(); setHoveredGeometryId(g.id); }} onPointerOut={() => setHoveredGeometryId(null)}
                     onPointerDown={(e) => {
                       e.stopPropagation();
+                      if (isExtendMode && !isPoly) {
+                        const chosenEnd = idx === 0 ? "start" : idx === verts.length - 1 ? "end" : idx < verts.length * 0.5 ? "start" : "end";
+                        setExtendTargetFromClick(g.id, chosenEnd, activeTool === "multiline_extend", e.shiftKey);
+                        return;
+                      }
                       if (!isSel) { selectGeometry(g.id); setSelectedVertexIndex(idx); return; }
                       setSelectedVertexIndex(idx); setOrbitEnabled(false);
                       dragStateRef.current = { kind: "vertex", geomId: g.id, classId: g.class_id, vertexIdx: idx, planeZ: v[2], startClientY: e.clientY, startPt: [...v] as Vec3, prevGeom: structuredClone(g) };
@@ -369,6 +389,103 @@ export function GeometryOverlay({ setOrbitEnabled }: { setOrbitEnabled: (enabled
           {draftVertices.length >= 2 && (
             <Line points={activeTool === "polygon" && draftVertices.length >= 3 ? [...draftVertices, draftVertices[0]] : draftVertices} color={draftColor} lineWidth={2.5} dashed dashSize={0.5} gapSize={0.3} />
           )}
+        </group>
+      )}
+
+      {isExtendMode && extendTargets.length > 0 && (
+        <group>
+          {extendTargets.map((t) => {
+            const p0 = toRenderPt(t.anchor);
+            const pTip = toRenderPt([
+              t.anchor[0] + t.tangent2D[0] * 1.15,
+              t.anchor[1] + t.tangent2D[1] * 1.15,
+              t.anchor[2] + t.slopeZ * 1.15,
+            ]);
+            return (
+              <group key={`ext-target-${t.geomId}`}>
+                <mesh position={[p0[0], p0[1], p0[2] + 0.04]} renderOrder={22}>
+                  <ringGeometry args={[0.26, 0.44, 24]} />
+                  <meshBasicMaterial color="#10b981" side={THREE.DoubleSide} depthTest={false} />
+                </mesh>
+                <mesh position={p0} renderOrder={23}>
+                  <sphereGeometry args={[0.16, 12, 12]} />
+                  <meshBasicMaterial color="#34d399" depthTest={false} />
+                </mesh>
+                <Line points={[p0, pTip]} color="#34d399" lineWidth={3} depthTest={false} renderOrder={22} />
+              </group>
+            );
+          })}
+
+          {extendPreview?.stationTicks.map(([a, b], idx) => (
+            <Line
+              key={`ext-tick-${idx}`}
+              points={[toRenderPt(a), toRenderPt(b)]}
+              color="#22d3ee"
+              lineWidth={1.6}
+              dashed
+              dashSize={0.24}
+              gapSize={0.14}
+              transparent
+              opacity={0.75}
+              depthTest={false}
+              renderOrder={20}
+            />
+          ))}
+
+          {extendPreview?.tracks.map((tr) => {
+            if (tr.added.length === 0) return null;
+            const pts = [tr.anchor, ...tr.added].map(toRenderPt);
+            const lastPt = pts[pts.length - 1];
+            return (
+              <group key={`ext-track-${tr.geomId}`}>
+                <Line
+                  points={pts}
+                  color={tr.colorHint}
+                  lineWidth={3.2}
+                  dashed
+                  dashSize={0.44}
+                  gapSize={0.22}
+                  depthTest={false}
+                  renderOrder={21}
+                />
+                {tr.added.map((stPt, sIdx) => (
+                  <mesh key={sIdx} position={toRenderPt(stPt)} renderOrder={22}>
+                    <sphereGeometry args={[0.09, 8, 8]} />
+                    <meshBasicMaterial color={tr.colorHint} depthTest={false} />
+                  </mesh>
+                ))}
+                {tr.stopReason === "bridged" && (
+                  <group position={lastPt}>
+                    <mesh renderOrder={23}>
+                      <sphereGeometry args={[0.22, 14, 14]} />
+                      <meshBasicMaterial color="#10b981" depthTest={false} />
+                    </mesh>
+                    <Html position={[0, 0, 0.55]} center>
+                      <div className="pointer-events-none whitespace-nowrap rounded-sm border border-emerald-500/80 bg-[#0a0a0a] px-1.5 py-0.5 font-mono text-[9px] font-bold text-emerald-300 shadow">
+                        BRIDGE
+                      </div>
+                    </Html>
+                  </group>
+                )}
+              </group>
+            );
+          })}
+
+          {(() => {
+            const masterTrack =
+              extendPreview?.tracks.find((tr) => tr.geomId === extendPreview.masterGeomId && tr.added.length > 0) ||
+              extendPreview?.tracks.find((tr) => tr.added.length > 0);
+            if (!masterTrack || !extendPreview) return null;
+            const tip = toRenderPt(masterTrack.added[masterTrack.added.length - 1]);
+            const activeCount = extendPreview.tracks.filter((tr) => tr.added.length > 0).length;
+            return (
+              <Html position={[tip[0], tip[1], tip[2] + 0.72]} center>
+                <div className="pointer-events-none whitespace-nowrap rounded-sm border border-emerald-500/75 bg-[#0a0a0a]/95 px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-emerald-300 shadow-lg">
+                  +{formatLength(extendPreview.totalAddedLengthM, displayUnit, 1)} • {activeCount} line{activeCount > 1 ? "s" : ""} • Enter / Click
+                </div>
+              </Html>
+            );
+          })()}
         </group>
       )}
     </group>
