@@ -349,7 +349,7 @@ export default function StudioPage() {
             <div>
               <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-zinc-400">Local Windows File Path (Shift+Right Click &gt; Copy as path)</label>
               <div className="flex gap-1.5">
-                <input type="text" placeholder="C:\Scans\gx1_corridor.laz" value={localPath} onChange={(e) => setLocalPath(e.target.value)} className="flex-1 rounded-sm border border-[#323238] bg-[#111113] px-2.5 py-1.5 font-mono text-[11px] text-zinc-100 outline-none focus:border-amber-600" />
+                <input type="text" placeholder="C:\Scans\corridor.laz" value={localPath} onChange={(e) => setLocalPath(e.target.value)} className="flex-1 rounded-sm border border-[#323238] bg-[#111113] px-2.5 py-1.5 font-mono text-[11px] text-zinc-100 outline-none focus:border-amber-600" />
                 <button
                   type="button" disabled={localBusy || !localPath.trim()}
                   onClick={() => void runLocalAction(async () => {

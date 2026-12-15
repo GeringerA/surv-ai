@@ -1,8 +1,9 @@
 """Pydantic v2 API schemas."""
 
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class _Orm(BaseModel):
@@ -132,6 +133,13 @@ class TrainedModelOut(_Orm):
     checkpoint_path: Optional[str]; onnx_path: Optional[str] = None
     config: Dict[str, Any]; metrics: Dict[str, Any]; status: str; is_active: bool
     current_epoch: int; total_epochs: int; logs: List[str]; created_at: datetime; completed_at: Optional[datetime]
+
+    @field_validator("checkpoint_path", "onnx_path", mode="before")
+    @classmethod
+    def _redact_local_path(cls, value: Optional[str]) -> Optional[str]:
+        if not value:
+            return value
+        return str(value).replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
 
 class InferenceStartRequest(BaseModel):
     point_cloud_id: str; model_id: str = "active"; run_vectorization: bool = True; runtime: str = "auto"

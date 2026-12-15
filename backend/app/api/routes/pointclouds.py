@@ -26,9 +26,15 @@ router = APIRouter(prefix="/api", tags=["pointclouds"])
 
 
 def _validate_local_las(raw_path: str) -> Path:
-    las_path = Path(raw_path.strip().strip('"').strip("'").strip())
+    if not settings.ALLOW_LOCAL_FILE_IMPORT:
+        raise HTTPException(status_code=403, detail="Local filesystem import is disabled.")
+    las_path = Path(raw_path.strip().strip('"').strip("'").strip()).resolve()
+    if settings.LOCAL_IMPORT_ALLOWED_DIR.strip():
+        allowed_root = Path(settings.LOCAL_IMPORT_ALLOWED_DIR.strip()).resolve()
+        if not las_path.is_relative_to(allowed_root):
+            raise HTTPException(status_code=403, detail="Path is outside the allowed import directory.")
     if not las_path.exists() or not las_path.is_file():
-        raise HTTPException(status_code=404, detail=f"File not found: {las_path}")
+        raise HTTPException(status_code=404, detail="File not found")
     if las_path.suffix.lower() not in (".las", ".laz"):
         raise HTTPException(status_code=400, detail="Only .las or .laz files are supported")
     return las_path
@@ -68,8 +74,18 @@ async def upload_pointcloud(project_id: str, file: UploadFile = File(...), sourc
         raise HTTPException(status_code=400, detail="Only .las or .laz files are supported")
     pc_id = str(uuid.uuid4())
     las_path = settings.pointclouds_dir / f"{pc_id}{ext}"
-    with open(las_path, "wb") as f:
-        shutil.copyfileobj(file.file, f)
+    max_bytes = settings.MAX_UPLOAD_MB * 1024 * 1024
+    written = 0
+    try:
+        with open(las_path, "wb") as f:
+            while chunk := await file.read(1024 * 1024):
+                written += len(chunk)
+                if written > max_bytes:
+                    raise HTTPException(status_code=413, detail=f"Uploaded file exceeds {settings.MAX_UPLOAD_MB} MB limit.")
+                f.write(chunk)
+    except HTTPException:
+        las_path.unlink(missing_ok=True)
+        raise
     return await _parse_and_persist(db, project_id, Path(filename).stem, filename, las_path, pc_id, None if source_unit == "auto" else source_unit, max_points, unlink_las_on_error=True)
 
 
@@ -77,6 +93,8 @@ async def upload_pointcloud(project_id: str, file: UploadFile = File(...), sourc
 async def inspect_local_las(payload: InspectLocalLasRequest):
     try:
         return await run_in_threadpool(inspect_las_header, _validate_local_las(payload.file_path))
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Failed to inspect LAS/LAZ header: {exc}")
 
@@ -92,7 +110,7 @@ async def import_local_las(project_id: str, payload: ImportLocalLasRequest, db: 
 async def crop_aoi_pointcloud(point_cloud_id: str, payload: CropAoiRequest, db: Session = Depends(get_db)):
     src = get_or_404(db, PointCloud, point_cloud_id)
     if not (las_path := Path(src.file_path)).exists():
-        raise HTTPException(status_code=404, detail=f"Source LAS/LAZ missing on disk: {las_path}")
+        raise HTTPException(status_code=404, detail="Source LAS/LAZ missing on disk")
     off = src.offset or [0.0, 0.0, 0.0]
     crop = (min(payload.min_x, payload.max_x) + float(off[0]), max(payload.min_x, payload.max_x) + float(off[0]), min(payload.min_y, payload.max_y) + float(off[1]), max(payload.min_y, payload.max_y) + float(off[1]))
     return await _parse_and_persist(db, src.project_id, (payload.name or "").strip() or f"{src.name} [AOI]", src.filename, las_path, str(uuid.uuid4()), src.source_unit or "m", payload.max_points, crop_bounds=crop, err_prefix="Failed to crop AOI from source LAS/LAZ")
@@ -169,7 +187,7 @@ async def get_pointcloud_binary_roi(point_cloud_id: str, payload: BinaryRoiReque
     """Stream 100% native-density points inside a 3D Limit Box directly from the source LAS/LAZ."""
     pc = get_or_404(db, PointCloud, point_cloud_id)
     if not (las_path := Path(pc.file_path)).exists() or not las_path.is_file():
-        raise HTTPException(status_code=400, detail=f"Source LAS/LAZ file not found on disk for full-res ROI streaming: {las_path}")
+        raise HTTPException(status_code=400, detail="Source LAS/LAZ file not found on disk for full-res ROI streaming")
     try:
         blob, meta = await run_in_threadpool(extract_fullres_roi_binary, las_path, pc.offset or [0.0, 0.0, 0.0], pc.source_unit or "m", payload.bounds_min, payload.bounds_max, payload.max_points)
     except ValueError as exc:

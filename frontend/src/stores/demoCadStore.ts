@@ -50,7 +50,7 @@ export const useDemoCadStore = create<DemoCadState>((set) => ({
     const spatialIndex = new SpatialIndex(bundle.cloud.positions, 1.0, 250_000);
     const prevColorMode = useViewerStore.getState().colorMode;
     useViewerStore.setState({
-      activeProjectId: "demo-gx1-project",
+      activeProjectId: "demo-project",
       pointClouds: [bundle.pointCloud],
       activePointCloud: bundle.pointCloud,
       cloudData: bundle.cloud,

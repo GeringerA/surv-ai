@@ -1,15 +1,16 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, Cpu, Download, ExternalLink, Gauge, Layers, Loader2, Sparkles, Trash2 } from "lucide-react";
+import { CheckCircle2, Cpu, ExternalLink, Gauge, Layers, Loader2, Sparkles, Trash2 } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { SmallBtn } from "@/components/ui/Mini";
-import { api, API_BASE, HFCatalogItem, TrainedModelDTO } from "@/lib/api";
+import { PrivateWorkspaceGate } from "@/components/ui/PrivateWorkspaceGate";
+import { api, HFCatalogItem, TrainedModelDTO } from "@/lib/api";
 import { CLASS_DEFINITIONS } from "@/lib/classes";
 import { formatNumber } from "@/lib/utils";
 
-export default function ModelsRegistryPage() {
+function ModelsRegistryContent() {
   const [models, setModels] = useState<TrainedModelDTO[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [hfCatalog, setHfCatalog] = useState<HFCatalogItem[]>([]);
@@ -201,8 +202,6 @@ export default function ModelsRegistryPage() {
                         <Gauge className="h-3.5 w-3.5" /> {busyId === m.id ? "Testing..." : "Benchmark"}
                       </SmallBtn>
                     )}
-                    {m.onnx_path && <a href={`${API_BASE}/api/models/${m.id}/download-onnx`} className="flex items-center gap-1 rounded-sm border border-[#323238] bg-[#141416] px-2.5 py-1.5 font-mono text-[11px] text-amber-400 hover:bg-[#1f1f23]"><Download className="h-3.5 w-3.5" /> .onnx</a>}
-                    {m.checkpoint_path && <a href={`${API_BASE}/api/models/${m.id}/download`} className="flex items-center gap-1 rounded-sm border border-[#323238] bg-[#141416] px-2.5 py-1.5 font-mono text-[11px] text-zinc-300 hover:bg-[#1f1f23]"><Download className="h-3.5 w-3.5" /> .pt</a>}
                     <SmallBtn tone="rose" onClick={() => void withBusy(m.id, () => api.deleteModel(m.id))} className="p-1.5"><Trash2 className="h-3.5 w-3.5" /></SmallBtn>
                   </div>
                 </div>
@@ -212,5 +211,13 @@ export default function ModelsRegistryPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function ModelsRegistryPage() {
+  return (
+    <PrivateWorkspaceGate title="Model Registry">
+      <ModelsRegistryContent />
+    </PrivateWorkspaceGate>
   );
 }

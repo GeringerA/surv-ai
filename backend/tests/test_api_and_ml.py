@@ -355,8 +355,11 @@ def test_building_footprint_vs_roofline_and_overhang(tmp_path: Path):
     assert "V-BLDG-ROOF" in layers
 
 
-def test_laz_streaming_local_import_and_aoi_crop(tmp_path: Path):
+def test_laz_streaming_local_import_and_aoi_crop(tmp_path: Path, monkeypatch):
+    from app.core.config import settings
     from app.services.pointcloud_io import inspect_las_header
+
+    monkeypatch.setattr(settings, "ALLOW_LOCAL_FILE_IMPORT", True)
 
     laz_file = tmp_path / "gx1_test.laz"
     header = laspy.LasHeader(point_format=7, version="1.4")
@@ -986,8 +989,11 @@ def test_wandb_offline_experiment_tracking():
     assert run_dir is not None and Path(run_dir).exists()
 
 
-def test_fullres_binary_roi_endpoint(tmp_path: Path):
+def test_fullres_binary_roi_endpoint(tmp_path: Path, monkeypatch):
     import struct
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "ALLOW_LOCAL_FILE_IMPORT", True)
 
     laz_file = tmp_path / "dense_crack_scan.laz"
     header = laspy.LasHeader(point_format=7, version="1.4")
@@ -1049,8 +1055,11 @@ def test_fullres_binary_roi_endpoint(tmp_path: Path):
             db.commit()
 
 
-def test_interpolate_roi_superres_and_methods(tmp_path: Path):
+def test_interpolate_roi_superres_and_methods(tmp_path: Path, monkeypatch):
     import struct
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "ALLOW_LOCAL_FILE_IMPORT", True)
 
     laz_file = tmp_path / "crack_patch_superres.laz"
     header = laspy.LasHeader(point_format=7, version="1.4")

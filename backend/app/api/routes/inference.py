@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from app.api.routes._helpers import get_layer, get_or_404, replace_ai_geometries, save_layer_labels, ws_stream_loop
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.security import verify_ws_api_key
 from app.ml.inference.engine import run_cad_vectorization
 from app.ml.inference.gen8_bridge import run_gen8_extraction
 from app.models.entities import InferenceJob, PointCloud, PointLabelLayer
@@ -59,6 +60,8 @@ def get_inference_status(job_id: str, db: Session = Depends(get_db)):
 
 @router.websocket("/{job_id}/stream")
 async def stream_inference(websocket: WebSocket, job_id: str):
+    if not await verify_ws_api_key(websocket):
+        return
     await ws_stream_loop(websocket, f"inference:{job_id}")
 
 
@@ -133,7 +136,7 @@ async def gen8_extract_pointcloud(
 
     return {
         "point_cloud_id": point_cloud_id,
-        "model_used": res["model_used"],
+        "model_used": "survai-extraction-v1",
         "elapsed_ms": res["elapsed_ms"],
         "feature_count": len(created_rows),
         "annotations": [GeometryOut.model_validate(r).model_dump(mode="json") for r in created_rows],

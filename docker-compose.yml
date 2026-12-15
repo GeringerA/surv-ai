@@ -2,9 +2,9 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: survai
-      POSTGRES_PASSWORD: survai_password
-      POSTGRES_DB: survai
+      POSTGRES_USER: ${POSTGRES_USER:-survai}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-survai_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-survai}
     ports:
       - "5432:5432"
     volumes:
@@ -22,11 +22,17 @@ services:
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: postgresql://survai:survai_password@postgres:5432/survai
+      SURVAI_ENV: ${SURVAI_ENV:-development}
+      API_KEY: ${API_KEY:-}
+      ALLOW_MODEL_DOWNLOADS: "false"
+      ALLOW_LOCAL_FILE_IMPORT: "false"
+      ALLOW_WANDB_CHECKPOINT_UPLOAD: "false"
+      ENABLE_ADMIN_ROUTES: ${ENABLE_ADMIN_ROUTES:-false}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-survai}:${POSTGRES_PASSWORD:-survai_dev_password}@postgres:5432/${POSTGRES_DB:-survai}
       REDIS_URL: redis://redis:6379/0
       USE_CELERY: "true"
       DATA_DIR: /app/data
-      CORS_ORIGINS: http://localhost:3000
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
     volumes:
       - survai_data:/app/data
     depends_on:
@@ -39,7 +45,11 @@ services:
       dockerfile: Dockerfile
     command: celery -A app.workers.celery_app.celery_app worker --loglevel=info -Q gpu,default
     environment:
-      DATABASE_URL: postgresql://survai:survai_password@postgres:5432/survai
+      SURVAI_ENV: ${SURVAI_ENV:-development}
+      ALLOW_MODEL_DOWNLOADS: "false"
+      ALLOW_LOCAL_FILE_IMPORT: "false"
+      ALLOW_WANDB_CHECKPOINT_UPLOAD: "false"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-survai}:${POSTGRES_PASSWORD:-survai_dev_password}@postgres:5432/${POSTGRES_DB:-survai}
       REDIS_URL: redis://redis:6379/0
       USE_CELERY: "true"
       DATA_DIR: /app/data

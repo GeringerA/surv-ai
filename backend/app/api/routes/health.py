@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.classes import CLASS_DEFINITIONS
 from app.core.config import BACKEND_ROOT, settings
 from app.core.database import get_db
+from app.core.security import require_admin_routes
 from app.ml.inference.onnx_runtime import get_onnx_runtime_info
 from app.models.entities import Dataset, GeometricAnnotation, InferenceJob, PointCloud, Project, TrainedModel
 from app.schemas.api import WandbSettingsUpdate
@@ -74,6 +75,8 @@ def _runtime_summary():
 
 @router.get("/health")
 def health_check():
+    if settings.is_production:
+        return {"status": "ok"}
     cuda, gpu_name, ort = _runtime_summary()
     return {
         "status": "ok",
@@ -92,7 +95,7 @@ def health_check():
     }
 
 
-@router.get("/info")
+@router.get("/info", dependencies=[Depends(require_admin_routes)])
 def system_info(db: Session = Depends(get_db)):
     cuda, gpu_name, ort = _runtime_summary()
     vram = round(torch.cuda.get_device_properties(0).total_memory / (1024 ** 3), 2) if cuda else None
@@ -126,12 +129,12 @@ def system_info(db: Session = Depends(get_db)):
     }
 
 
-@router.get("/settings/wandb")
+@router.get("/settings/wandb", dependencies=[Depends(require_admin_routes)])
 def read_wandb_settings():
     return get_wandb_status()
 
 
-@router.put("/settings/wandb")
+@router.put("/settings/wandb", dependencies=[Depends(require_admin_routes)])
 def update_wandb_settings(payload: WandbSettingsUpdate):
     try:
         return save_wandb_settings(

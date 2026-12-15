@@ -80,7 +80,7 @@ def execute_training_job(model_id: str) -> None:
         if wb_logger is not None:
             fm = final_metrics or {}
             wb_logger.log_summary({"best/miou": fm.get("miou"), "best/overall_acc": fm.get("overall_acc"), "param_count": fm.get("param_count"), "stopped_early": bool(stop_ev.is_set())})
-            if cfg_dict.get("wandb_log_checkpoint") and ckpt_path.exists():
+            if settings.ALLOW_WANDB_CHECKPOINT_UPLOAD and cfg_dict.get("wandb_log_checkpoint") and ckpt_path.exists():
                 wb_logger.log_checkpoint_artifact(ckpt_path, tm.name, metadata={"architecture": tm.architecture, "miou": fm.get("miou"), "overall_acc": fm.get("overall_acc")})
 
         tm.checkpoint_path, tm.metrics = str(ckpt_path), {**(final_metrics or tm.metrics or {}), **extra_metrics}

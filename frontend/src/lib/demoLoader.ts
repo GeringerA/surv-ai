@@ -74,7 +74,7 @@ export function parseSrvdBinary(
 
   const pointCloud: PointCloudDTO = {
     id: raw.id,
-    project_id: "demo-gx1-project",
+    project_id: "demo-project",
     name: raw.name,
     filename: `${tileId}_dense.bin`,
     point_count: n,
@@ -145,7 +145,7 @@ export function parseDemoPayload(raw: DemoRawPayload, tileId: DemoTileId): Loade
 
   const pointCloud: PointCloudDTO = {
     id: raw.id,
-    project_id: "demo-gx1-project",
+    project_id: "demo-project",
     name: raw.name,
     filename: `${tileId}_demo.json`,
     point_count: n,

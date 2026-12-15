@@ -14,9 +14,19 @@ class Settings(BaseSettings):
 
     APP_NAME: str = "SURV.AI ML Platform"
     APP_VERSION: str = "1.3.0"
+    SURVAI_ENV: str = "development"
     DATA_DIR: Path = BACKEND_ROOT / "data"
     DATABASE_URL: str = f"sqlite:///{(BACKEND_ROOT / 'data' / 'survai.db').as_posix()}"
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
+    API_KEY: str = ""
+    ALLOW_MODEL_DOWNLOADS: bool = False
+    ALLOW_LOCAL_FILE_IMPORT: bool = False
+    LOCAL_IMPORT_ALLOWED_DIR: str = ""
+    ALLOW_WANDB_CHECKPOINT_UPLOAD: bool = False
+    ENABLE_ADMIN_ROUTES: bool = False
+    RATE_LIMIT_PER_MINUTE: int = 240
+    INFERENCE_RATE_LIMIT_PER_MINUTE: int = 15
+    MAX_UPLOAD_MB: int = 500
     USE_CELERY: bool = False
     REDIS_URL: str = "redis://localhost:6379/0"
     WANDB_API_KEY: str = ""
@@ -29,6 +39,10 @@ class Settings(BaseSettings):
     checkpoints_dir = property(lambda self: self.DATA_DIR / "checkpoints")
     exports_dir = property(lambda self: self.DATA_DIR / "exports")
     wandb_dir = property(lambda self: self.DATA_DIR / "wandb")
+
+    @property
+    def is_production(self) -> bool:
+        return self.SURVAI_ENV.strip().lower() == "production"
 
     @property
     def cors_origin_list(self) -> List[str]:

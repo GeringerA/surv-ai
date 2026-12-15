@@ -6,6 +6,7 @@ import { Activity, BrainCircuit, ExternalLink, Play, Square } from "lucide-react
 
 import { MetricsChart } from "@/components/training/MetricsChart";
 import { SliderRow } from "@/components/ui/Mini";
+import { PrivateWorkspaceGate } from "@/components/ui/PrivateWorkspaceGate";
 import { api, AugmentationConfigDTO, DatasetDTO, HealthInfo, TrainedModelDTO, WandbStatusDTO, WS_BASE } from "@/lib/api";
 
 const AUG_PRESETS: Record<"off" | "light" | "standard" | "heavy", AugmentationConfigDTO> = {
@@ -17,7 +18,7 @@ const AUG_PRESETS: Record<"off" | "light" | "standard" | "heavy", AugmentationCo
 
 const inCls = "w-full rounded-sm border border-[#323238] bg-[#111113] px-2.5 py-1.5 font-mono text-xs text-zinc-100 outline-none focus:border-amber-600";
 
-export default function TrainingPage() {
+function TrainingContent() {
   const [datasets, setDatasets] = useState<DatasetDTO[]>([]);
   const [models, setModels] = useState<TrainedModelDTO[]>([]);
   const [selectedRun, setSelectedRun] = useState<TrainedModelDTO | null>(null);
@@ -43,7 +44,6 @@ export default function TrainingPage() {
   const [wandbRunName, setWandbRunName] = useState("");
   const [wandbTags, setWandbTags] = useState("");
   const [wandbMode, setWandbMode] = useState<"online" | "offline">("online");
-  const [wandbLogCheckpoint, setWandbLogCheckpoint] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const transferableModels = models.filter(
@@ -119,7 +119,7 @@ export default function TrainingPage() {
         wandb_project: wandbEnabled ? wandbProject.trim() || undefined : undefined,
         wandb_run_name: wandbEnabled ? wandbRunName.trim() || undefined : undefined,
         wandb_tags: wandbEnabled ? wandbTags.split(",").map((t) => t.trim()).filter(Boolean) : [],
-        wandb_mode: wandbEnabled ? wandbMode : undefined, wandb_log_checkpoint: wandbEnabled ? wandbLogCheckpoint : false,
+        wandb_mode: wandbEnabled ? wandbMode : undefined, wandb_log_checkpoint: false,
       });
       setSelectedRun(tm);
       setModels((p) => [tm, ...p]);
@@ -292,10 +292,6 @@ export default function TrainingPage() {
                   </label>
                   <label className="space-y-0.5"><span>Run Name</span><input value={wandbRunName} onChange={(e) => setWandbRunName(e.target.value)} placeholder="optional override" className="w-full rounded-sm border border-[#323238] bg-black px-2 py-1 text-[11px] text-zinc-100" /></label>
                   <label className="space-y-0.5"><span>Tags</span><input value={wandbTags} onChange={(e) => setWandbTags(e.target.value)} placeholder="curb, transfer" className="w-full rounded-sm border border-[#323238] bg-black px-2 py-1 text-[11px] text-zinc-100" /></label>
-                  <label className="col-span-2 flex cursor-pointer items-center justify-between text-zinc-300">
-                    <span>Log .pt Checkpoint Artifact</span>
-                    <input type="checkbox" checked={wandbLogCheckpoint} onChange={(e) => setWandbLogCheckpoint(e.target.checked)} className="accent-amber-600" />
-                  </label>
                 </div>
               )}
             </div>
@@ -377,5 +373,13 @@ export default function TrainingPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function TrainingPage() {
+  return (
+    <PrivateWorkspaceGate title="Training Lab">
+      <TrainingContent />
+    </PrivateWorkspaceGate>
   );
 }

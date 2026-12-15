@@ -1,0 +1,6 @@
+User-agent: *
+Disallow: /demo/
+Disallow: /datasets/
+Disallow: /training/
+Disallow: /models/
+Disallow: /info/

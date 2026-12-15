@@ -1,11 +1,8 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, Download, ExternalLink, Layers, Ruler, Sliders, Upload, Zap } from "lucide-react";
+import { ArrowRight, CheckCircle2, Download, Layers, Ruler, Sliders, Upload, Zap } from "lucide-react";
 
 import { InteractiveHero3D } from "@/components/marketing/InteractiveHero3D";
-
-const WANDB_REPORT_URL =
-  "https://forge.coreweave.com/wandb/geringeradam/surv-ai/reports/SurvAI-From-Raw-Mobile-LiDAR-to-Survey-Grade-3D-Curbs-ALTA-NSPS-Linework-Gen-8-Status---VmlldzoxODQyNDE1Ng?accessToken=gsvnj2orbaqr2r2ia90vwhlrydf1ygy84vao3ez816sa3ovbstrnofo3584nqzp9";
 
 const VALUE_CARDS = [
   {
@@ -267,14 +264,6 @@ export default function LandingPage() {
           <div className="flex flex-wrap items-center gap-5">
             <Link href="/studio" className="text-zinc-300 hover:text-emerald-300">3D Studio</Link>
             <a href="/demo/alta_survey_complete.dxf" download className="hover:text-white">Sample DXF</a>
-            <a
-              href={WANDB_REPORT_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 hover:text-zinc-300"
-            >
-              Engineering Log <ExternalLink className="h-3 w-3" />
-            </a>
           </div>
         </div>
       </footer>

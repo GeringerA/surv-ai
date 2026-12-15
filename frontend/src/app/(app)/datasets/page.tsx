@@ -4,11 +4,12 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Database, DownloadCloud, Plus, Trash2 } from "lucide-react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
+import { PrivateWorkspaceGate } from "@/components/ui/PrivateWorkspaceGate";
 import { api, DatasetDTO, PointCloudDTO, PointCloudLabelSummaryDTO, PublicDatasetCatalogItem } from "@/lib/api";
 import { CLASS_BY_ID } from "@/lib/classes";
 import { formatNumber } from "@/lib/utils";
 
-export default function DatasetsPage() {
+function DatasetsContent() {
   const [datasets, setDatasets] = useState<DatasetDTO[]>([]);
   const [pointClouds, setPointClouds] = useState<PointCloudDTO[]>([]);
   const [catalog, setCatalog] = useState<PublicDatasetCatalogItem[]>([]);
@@ -205,5 +206,13 @@ export default function DatasetsPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function DatasetsPage() {
+  return (
+    <PrivateWorkspaceGate title="Datasets">
+      <DatasetsContent />
+    </PrivateWorkspaceGate>
   );
 }

@@ -4,10 +4,11 @@ import React, { useEffect, useState } from "react";
 import { Check, Copy, Cpu, Database, ExternalLink, GitBranch, Info, KeyRound, RefreshCw, Save, Trash2 } from "lucide-react";
 
 import { SmallBtn } from "@/components/ui/Mini";
+import { PrivateWorkspaceGate } from "@/components/ui/PrivateWorkspaceGate";
 import { api, SystemInfoDTO } from "@/lib/api";
 import { formatNumber } from "@/lib/utils";
 
-export default function InfoPage() {
+function InfoContent() {
   const [info, setInfo] = useState<SystemInfoDTO | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -255,5 +256,13 @@ export default function InfoPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function InfoPage() {
+  return (
+    <PrivateWorkspaceGate title="System Info">
+      <InfoContent />
+    </PrivateWorkspaceGate>
   );
 }

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Box, BrainCircuit, Cpu, Database, Home, Info, Layers } from "lucide-react";
 
-import { api, HealthInfo } from "@/lib/api";
+import { api, HealthInfo, shouldUseStaticDemoOnly } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
@@ -19,10 +19,17 @@ const NAV_ITEMS = [
 export function AppSidebar() {
   const pathname = usePathname();
   const [health, setHealth] = useState<HealthInfo | null>(null);
+  const [staticOnly, setStaticOnly] = useState(true);
 
   useEffect(() => {
-    api.health().then(setHealth).catch(() => setHealth(null));
+    const s = shouldUseStaticDemoOnly();
+    setStaticOnly(s);
+    if (!s) {
+      api.health().then(setHealth).catch(() => setHealth(null));
+    }
   }, []);
+
+  const visibleNavItems = staticOnly ? NAV_ITEMS.filter((item) => item.href === "/studio") : NAV_ITEMS;
 
   return (
     <aside className="flex h-full w-14 shrink-0 flex-col items-center justify-between border-r border-[#222225] bg-[#0a0a0a] py-2.5">
@@ -31,7 +38,7 @@ export function AppSidebar() {
           S.AI
         </Link>
         <nav className="flex w-full flex-col items-center gap-1 px-1.5">
-          {NAV_ITEMS.map(({ href, label, Icon }) => {
+          {visibleNavItems.map(({ href, label, Icon }) => {
             const active = pathname === href || pathname.startsWith(`${href}/`);
             return (
               <Link
@@ -52,22 +59,26 @@ export function AppSidebar() {
       </div>
 
       <div className="flex flex-col items-center gap-2">
-        <div
-          title={health ? `PyTorch ${health.pytorch_version} (${health.gpu_name || "CPU"})` : "Connecting to ML Server..."}
-          className={cn(
-            "flex h-8 w-8 items-center justify-center rounded-sm border border-[#222225] bg-[#111113]",
-            health?.cuda_available ? "text-emerald-400" : health ? "text-amber-500" : "text-rose-400"
-          )}
-        >
-          <Cpu className="h-3.5 w-3.5" />
-        </div>
-        <Link
-          href="/info"
-          title={health ? `SURV.AI v${health.app_version || "1.3.0"} (${health.git_commit || "local"}) • Click for System Info` : "System Info & Version"}
-          className="rounded-sm border border-[#222225] bg-[#111113] px-1 py-0.5 font-mono text-[9px] text-zinc-400 hover:border-amber-600/60 hover:text-amber-400"
-        >
-          v{health?.app_version || "1.3.0"}
-        </Link>
+        {!staticOnly && (
+          <>
+            <div
+              title={health ? `PyTorch ${health.pytorch_version} (${health.gpu_name || "CPU"})` : "Connecting to ML Server..."}
+              className={cn(
+                "flex h-8 w-8 items-center justify-center rounded-sm border border-[#222225] bg-[#111113]",
+                health?.cuda_available ? "text-emerald-400" : health ? "text-amber-500" : "text-rose-400"
+              )}
+            >
+              <Cpu className="h-3.5 w-3.5" />
+            </div>
+            <Link
+              href="/info"
+              title={health ? `SURV.AI v${health.app_version || "1.3.0"} (${health.git_commit || "local"}) • Click for System Info` : "System Info & Version"}
+              className="rounded-sm border border-[#222225] bg-[#111113] px-1 py-0.5 font-mono text-[9px] text-zinc-400 hover:border-amber-600/60 hover:text-amber-400"
+            >
+              v{health?.app_version || "1.3.0"}
+            </Link>
+          </>
+        )}
         <Link href="/" title="Workspace Home" className="flex h-8 w-8 items-center justify-center rounded-sm text-zinc-500 hover:bg-[#141416] hover:text-zinc-200">
           <Home className="h-3.5 w-3.5" />
         </Link>

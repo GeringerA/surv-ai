@@ -2,6 +2,7 @@ import type { SurveyUnit } from "@/lib/units";
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 export const WS_BASE = process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:8000";
+const API_KEY = process.env.NEXT_PUBLIC_API_KEY || "";
 export const shouldUseStaticDemoOnly = () =>
   typeof window !== "undefined" &&
   API_BASE.includes("localhost") &&
@@ -81,7 +82,11 @@ export function parseBinaryClusters(buffer: ArrayBuffer): ParsedClusterResult {
 }
 
 async function rawFetch(path: string, init?: RequestInit): Promise<Response> {
-  const res = await fetch(`${API_BASE}${path}`, init);
+  const headers = new Headers(init?.headers || {});
+  if (API_KEY && !headers.has("X-API-Key")) {
+    headers.set("X-API-Key", API_KEY);
+  }
+  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
   if (!res.ok) {
     let msg = await res.text();
     try { const parsed = JSON.parse(msg); if (parsed?.detail) msg = parsed.detail; } catch { /* keep raw */ }
