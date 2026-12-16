@@ -20,9 +20,14 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "surv.ai — Make the world computationally accessible.",
+  title: "surv.ai — LiDAR to Civil 3D linework",
   description:
-    "Unified AI-native spatial platform for capturing, processing, modeling, and delivering survey-grade 3D CAD from mobile LiDAR.",
+    "surv.ai turns mobile, terrestrial and drone LiDAR into layered 3D CAD — curbs, striping, poles, signs and utilities — checked in section and exported to Civil 3D.",
+  openGraph: {
+    title: "surv.ai — Point clouds in. Civil 3D linework out.",
+    description:
+      "surv.ai turns mobile, terrestrial and drone LiDAR into layered 3D CAD — curbs, striping, poles, signs and utilities — checked in section and exported to Civil 3D.",
+  },
 };
 
 export default function RootLayout({

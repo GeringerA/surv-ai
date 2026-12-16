@@ -469,7 +469,7 @@ export function InteractiveHero3D() {
 
   const fallbackView = (
     <div className="flex h-full w-full items-center justify-center bg-[#0B0E13] px-6 text-center font-mono text-xs text-zinc-400">
-      WebGL2 viewport unavailable — open Interactive 3D Studio to inspect locally.
+      This browser can&apos;t show the 3D preview (it needs WebGL2). Try a current version of Chrome or Safari, or download the sample DXF.
     </div>
   );
 
@@ -500,7 +500,7 @@ export function InteractiveHero3D() {
         </div>
 
         <div className="no-scrollbar flex max-w-full items-center gap-1.5 overflow-x-auto font-mono text-[10px]">
-          <div className="flex shrink-0 rounded-lg border border-[#DCD6CC] bg-[#F3EFE7] p-0.5" title="Display units: ft -> sft -> m">
+          <div className="flex shrink-0 rounded-lg border border-[#DCD6CC] bg-[#F3EFE7] p-0.5" title="Display units: ft -> US ft -> m">
             {SURVEY_UNIT_ORDER.map((u) => (
               <button
                 key={u}
@@ -518,7 +518,7 @@ export function InteractiveHero3D() {
 
           <div className="flex shrink-0 rounded-lg border border-[#DCD6CC] bg-[#F3EFE7] p-0.5">
             {([
-              ["rgb", "True Color"],
+              ["rgb", "Color"],
               ["relief", "Relief"],
             ] as const).map(([m, lbl]) => (
               <button
@@ -549,7 +549,7 @@ export function InteractiveHero3D() {
             href={`/studio?demo=${tileId}`}
             className="flex shrink-0 items-center gap-1 rounded-lg bg-[#141210] px-3 py-1 font-semibold text-[#FAF8F4] transition-colors hover:bg-[#EB5E28]"
           >
-            Open Studio <ArrowUpRight className="h-3 w-3" />
+            Open in Studio <ArrowUpRight className="h-3 w-3" />
           </Link>
         </div>
       </div>
@@ -588,25 +588,25 @@ export function InteractiveHero3D() {
             L-Drag: Orbit · Dbl-Click: Set Pivot · R-Drag: Pan · Scroll: Zoom · {uShort}
           </div>
           <div className="text-zinc-300 sm:hidden">
-            1-Finger: Orbit · Dbl-Tap: Pivot · 2-Finger: Pan/Zoom · {uShort}
+            Drag to orbit · Double-tap to pivot · Pinch to zoom
           </div>
           <div className="mt-0.5 truncate text-zinc-100 tabular-nums">
             {hoverPt
               ? `X ${formatCoord(hoverPt[0], unit, 2)}  Y ${formatCoord(hoverPt[1], unit, 2)}  Z ${formatCoord(hoverPt[2], unit, 2)} ${uShort}`
-              : `${bundle ? bundle.pointCloud.point_count.toLocaleString() : "220,000"} pts · Full-Height Solid Cloud`}
+              : `${bundle ? bundle.pointCloud.point_count.toLocaleString() : "220,000"} points · real scan`}
           </div>
         </div>
       </div>
 
       {/* Bottom CAD Layer Bar */}
       <div className="z-20 flex items-center justify-between gap-2 border-t border-[#DCD6CC] bg-[#FAF8F4] px-3 py-2 font-mono text-[10px] sm:px-4">
-        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
-          <span className="mr-1 shrink-0 font-semibold text-[#6D665E]">CAD LAYERS:</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 shrink-0 font-semibold text-[#6D665E]">Layers</span>
           {([
-            ["CURBS", "Curbs (EOP/FL/TOC/BOC)", "#10b981"],
-            ["PAINT", "Paint & Crosswalks", "#eab308"],
-            ["LIGHTS", "Streetlights & Poles", "#EB5E28"],
-            ["UTILITIES", "Signs & Utilities", "#0284c7"],
+            ["CURBS", "Curbs", "#10b981"],
+            ["PAINT", "Striping & crosswalks", "#eab308"],
+            ["LIGHTS", "Lights & poles", "#EB5E28"],
+            ["UTILITIES", "Signs & utilities", "#0284c7"],
           ] as const).map(([key, label, hex]) => (
             <button
               key={key}

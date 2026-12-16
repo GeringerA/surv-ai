@@ -323,7 +323,7 @@ export default function StudioPage() {
                 >
                   <option value="auto">LAS: Auto</option>
                   <option value="intl_ft">LAS: ft</option>
-                  <option value="us_ft">LAS: sft</option>
+                  <option value="us_ft">LAS: US ft</option>
                   <option value="m">LAS: m</option>
                 </select>
                 <label className="flex cursor-pointer items-center gap-1.5 rounded-r-sm border border-[#323238] bg-[#141416] px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:border-[#EB5E28]/60">
@@ -441,7 +441,7 @@ export default function StudioPage() {
             )}
             <div className="grid grid-cols-3 gap-2 font-mono text-[11px]">
               <label className="space-y-1"><span className="block text-[10px] uppercase text-zinc-400">Scan Name</span><input type="text" placeholder="Auto from file" value={localName} onChange={(e) => setLocalName(e.target.value)} className="w-full rounded-sm border border-[#323238] bg-[#111113] px-2 py-1.5 text-zinc-100 outline-none focus:border-amber-600" /></label>
-              <label className="space-y-1"><span className="block text-[10px] uppercase text-zinc-400">Source Unit</span><select value={localUnit} onChange={(e) => setLocalUnit(e.target.value as "auto" | SurveyUnit)} className="w-full rounded-sm border border-[#323238] bg-[#111113] px-2 py-1.5 text-zinc-100 outline-none focus:border-amber-600"><option value="auto">Auto (VLR)</option><option value="intl_ft">Intl Foot (ft)</option><option value="us_ft">US Survey Ft (sft)</option><option value="m">Meters (m)</option></select></label>
+              <label className="space-y-1"><span className="block text-[10px] uppercase text-zinc-400">Source Unit</span><select value={localUnit} onChange={(e) => setLocalUnit(e.target.value as "auto" | SurveyUnit)} className="w-full rounded-sm border border-[#323238] bg-[#111113] px-2 py-1.5 text-zinc-100 outline-none focus:border-amber-600"><option value="auto">Auto (VLR)</option><option value="intl_ft">Intl Foot (ft)</option><option value="us_ft">US Survey Ft (US ft)</option><option value="m">Meters (m)</option></select></label>
               <label className="space-y-1"><span className="block text-[10px] uppercase text-zinc-400">Viewport Budget</span><select value={localBudget} onChange={(e) => setLocalBudget(Number(e.target.value))} className="w-full rounded-sm border border-[#323238] bg-[#111113] px-2 py-1.5 text-zinc-100 outline-none focus:border-amber-600"><option value={500_000}>500K pts (Fast)</option><option value={1_500_000}>1.5M pts (Recommended)</option><option value={2_500_000}>2.5M pts (RTX 4090)</option></select></label>
             </div>
             {localError && <div className="rounded-sm border border-rose-500/50 bg-rose-500/10 p-2 font-mono text-[10px] text-rose-300">{localError}</div>}

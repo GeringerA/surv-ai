@@ -417,10 +417,10 @@ export function RightInspector() {
               </div>
               {selectedGeom.annotation_type === "polyline" && (
                 <div className="flex flex-wrap gap-1 pt-0.5">
-                  <SmallBtn tone="cyan" onClick={() => void l.snapSelectedGeometryCorners(false)} title="Lock curb vertices onto exact concrete corners (0.07 ft / 0.07 sft / 2 cm)">
+                  <SmallBtn tone="cyan" onClick={() => void l.snapSelectedGeometryCorners(false)} title="Lock curb vertices onto exact concrete corners (0.07 ft / 0.07 US ft / 2 cm)">
                     Snap Corner (0.07 ft)
                   </SmallBtn>
-                  <SmallBtn tone="amber" onClick={() => void l.snapSelectedGeometryCorners(true)} title="Snap TOC and derive coupled Back of Curb (0.49 ft / 0.49 sft / 15 cm)">
+                  <SmallBtn tone="amber" onClick={() => void l.snapSelectedGeometryCorners(true)} title="Snap TOC and derive coupled Back of Curb (0.49 ft / 0.49 US ft / 15 cm)">
                     Derive BOC (0.49 ft)
                   </SmallBtn>
                   <SmallBtn onClick={() => void l.smoothSelectedGeometry()}>Smooth</SmallBtn>
@@ -519,7 +519,7 @@ export function RightInspector() {
                   if (ex.kind === "dxf") { text = exportGeometriesDxfClient(l.geometries, off, scale); mime = "application/dxf"; ext = "dxf"; }
                   else if (ex.kind === "geojson") { text = exportGeometriesGeojsonClient(l.geometries, off, scale); mime = "application/geo+json"; ext = "geojson"; }
                   else if (ex.kind === "hitl-corrections") { text = JSON.stringify({ point_cloud_id: pcId, coordinate_frame: d.coordinateFrame, records: l.geometries }, null, 2); mime = "application/json"; ext = "hitl.json"; }
-                  else { window.open("/demo/alta_survey_complete.dxf", "_blank"); return; }
+                  else { window.open("/demo/surv-ai-sample-corridor.dxf", "_blank"); return; }
                   const url = URL.createObjectURL(new Blob([text], { type: mime }));
                   const a = document.createElement("a");
                   a.href = url; a.download = `${v.activePointCloud?.name || pcId}.${ext}`; a.click();
