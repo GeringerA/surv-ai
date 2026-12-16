@@ -9,22 +9,22 @@ const PIPELINE_STAGES = [
   {
     step: "01",
     title: "Bring your scan",
-    body: "Mobile SLAM, terrestrial or drone scans in .LAS or .LAZ. Set the coordinate system and units up front — international foot, US survey foot or meters — so nothing gets converted by accident.",
+    body: "Mobile SLAM, terrestrial or drone scans in .LAS or .LAZ. Set the coordinate system and units up front — international foot, US survey foot or meters — so nothing shifts or converts by accident.",
   },
   {
     step: "02",
     title: "Extract",
-    body: "The model classifies the cloud, builds bare earth, separates curb breaklines and finds roadway assets top to bottom, poles and sign faces included.",
+    body: "The model classifies the cloud, builds bare-earth digital terrain models, locates property monuments and control, and isolates industrial objects, structures, utilities and site features.",
   },
   {
     step: "03",
     title: "Model",
-    body: "Every feature becomes real 3D geometry: curb lines, white and yellow striping, crosswalks, lights, signals, signs, hydrants and manholes.",
+    body: "Every feature becomes real 3D geometry: DTM surfaces and contours, property monuments, industrial equipment, building outlines, utilities, curbs, sidewalks and pavement markings.",
   },
   {
     step: "04",
     title: "Check & export",
-    body: "Cut 1:1 cross sections, fix any node by hand, then export layered R2018 DXF and GeoJSON.",
+    body: "Cut 1:1 cross sections, fix any vertex by hand, then export layered R2018 DXF and GeoJSON.",
   },
 ] as const;
 
@@ -32,12 +32,12 @@ const VALUE_CARDS = [
   {
     value: "10× faster",
     label: "LiDAR-to-CAD turnaround",
-    detail: "Dense mobile, terrestrial or drone scans become complete roadway and utility linework in minutes. Drafters check what the model found instead of tracing it.",
+    detail: "Dense mobile, terrestrial or drone scans become bare-earth DTMs, site assets and 3D linework in minutes. Drafters check what the model found instead of tracing from scratch.",
   },
   {
-    value: "The whole street",
-    label: "One pass, every layer",
-    detail: "Curbs, striping, crosswalks, lights, signals, signs, hydrants and manholes come out of the same scan together.",
+    value: "Beyond corridors",
+    label: "Topo, monuments, industrial & civil",
+    detail: "Digital terrain models, property monuments, industrial objects, utilities, structures and roadway features come out of the same scan together.",
   },
   {
     value: "Opens clean",
@@ -47,22 +47,22 @@ const VALUE_CARDS = [
   {
     value: "A person signs off",
     label: "Section-by-section QA",
-    detail: "Nothing ships until someone has looked at it in true-scale cross section and approved it.",
+    detail: "Nothing ships until someone has inspected it in true-scale cross section against the raw cloud and approved it.",
   },
 ] as const;
 
 const NCS_LAYERS = [
-  { layer: "V-ROAD-CURB-*", desc: "Edge of pavement, flowline, top and bottom of curb", hex: "#10b981" },
-  { layer: "V-ROAD-MRKG-WHT/YLW", desc: "Lane lines and centerlines", hex: "#eab308" },
-  { layer: "V-ROAD-MRKG-XWLK", desc: "Crosswalks, stop bars and arrows", hex: "#141210" },
-  { layer: "V-LITE-POLE / V-ROAD-SGNL", desc: "Streetlights and signals", hex: "#EB5E28" },
-  { layer: "V-ROAD-SIGN / V-UTIL-POLE", desc: "Signs and utility poles", hex: "#0284c7" },
-  { layer: "V-UTIL-HYDR / V-UTIL-MHOL", desc: "Hydrants, inlets and manholes", hex: "#dc2626" },
+  { layer: "V-TOPO-MAJR / MINR", desc: "Bare-earth DTM, breaklines and contours", hex: "#10b981" },
+  { layer: "V-PROP-MONU / CTRL", desc: "Property monuments and survey control", hex: "#EB5E28" },
+  { layer: "V-INDL-EQPT / V-BLDG", desc: "Industrial objects, structures and walls", hex: "#141210" },
+  { layer: "V-UTIL-HYDR / MHOL", desc: "Poles, hydrants, inlets and manholes", hex: "#dc2626" },
+  { layer: "V-PVMT-SWLK / CURB", desc: "Curbs, curb cuts, ramps and sidewalks", hex: "#0284c7" },
+  { layer: "V-ROAD-MRKG-*", desc: "Striping, crosswalks, stop bars and arrows", hex: "#eab308" },
 ] as const;
 
 const PRINCIPLES_CHIPS = [
   "LAS / LAZ IN",
-  "DXF + GEOJSON OUT",
+  "DTM · DXF · GEOJSON OUT",
   "NCS LAYERS",
   "FT · US FT · M",
   "RUNS IN THE BROWSER",
@@ -86,6 +86,7 @@ export default function LandingPage() {
 
           <nav className="hidden items-center gap-7 text-xs font-medium text-[#6D665E] md:flex">
             <a href="#interactive-3d" className="transition-colors hover:text-[#141210]">Interactive 3D</a>
+            <a href="#your-data" className="transition-colors hover:text-[#141210]">Your data</a>
             <a href="#pipeline" className="transition-colors hover:text-[#141210]">Pipeline</a>
             <a href="#deliverables" className="transition-colors hover:text-[#141210]">Deliverables</a>
           </nav>
@@ -116,7 +117,7 @@ export default function LandingPage() {
             <div className="flex items-center gap-2">
               <span className="font-bold text-[#141210]">+</span>
               <span className="h-px w-5 bg-[#EB5E28]" />
-              <span className="font-semibold text-[#EB5E28]">LIDAR → CAD</span>
+              <span className="font-semibold text-[#EB5E28]">LIDAR → CAD · DTM</span>
             </div>
             <div className="flex items-center gap-1.5 font-mono text-[10px] text-[#6D665E]">
               <span>Civil 3D · DXF · GeoJSON</span>
@@ -130,7 +131,7 @@ export default function LandingPage() {
                 Point clouds in. Civil 3D linework out.
               </h1>
               <p className="mt-3.5 max-w-2xl text-sm leading-relaxed text-[#3F3B36] sm:text-base">
-                surv.ai pulls curbs, striping, crosswalks, poles, signals, signs and utilities out of your LiDAR scans and hands you survey-grade 3D linework on standard CAD layers. Your team checks it in section and exports. No tracing.
+                surv.ai turns raw LiDAR scans into survey-grade digital terrain models, property monuments, industrial objects, utilities and site linework on standard CAD layers. Your team checks it in section and exports. No tracing.
               </p>
             </div>
 
@@ -152,6 +153,44 @@ export default function LandingPage() {
           </div>
 
           <InteractiveHero3D />
+
+          {/* Repositioned CTA directly under the live demo */}
+          <div
+            id="your-data"
+            className="mt-6 scroll-mt-20 rounded-2xl border-[1.5px] border-[#141210] bg-white p-5 shadow-[0_12px_36px_rgba(20,18,16,0.06)] sm:p-7"
+          >
+            <div className="grid gap-5 lg:grid-cols-12 lg:items-center">
+              <div className="lg:col-span-7">
+                <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#EB5E28]">
+                  <span className="h-px w-4 bg-[#EB5E28]" />
+                  <span>Your data, not test data</span>
+                </div>
+                <h2 className="mt-1.5 text-xl font-bold tracking-tight text-[#141210] sm:text-2xl">
+                  Done looking at test data? See it on your own.
+                </h2>
+                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#3F3B36]">
+                  Sample scans only show one site. Send us a real LAS or LAZ — topo and DTM, property monuments, industrial facility, site or corridor — and we&apos;ll run it through surv.ai and return the layered 3D DXF so you can judge it on your own control.
+                </p>
+                <p className="mt-2.5 font-mono text-[11px] text-[#6D665E]">
+                  Mobile SLAM, terrestrial or drone · ft, US ft or m · Your scan stays private.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5 lg:col-span-5 lg:justify-end">
+                <a
+                  href="mailto:adam@surv.ai?subject=See%20surv.ai%20on%20my%20own%20data&body=Project%20type%20(topo%2FDTM%2C%20property%20monuments%2C%20industrial%2C%20site%2C%20or%20corridor)%3A%0ASensor%20%2F%20format%20(LAS%2FLAZ%2FE57)%3A%0AUnits%20(ft%2C%20US%20ft%2C%20or%20m)%3A"
+                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#EB5E28] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#141210] sm:flex-none"
+                >
+                  See it on your own data <ArrowRight className="h-4 w-4" />
+                </a>
+                <Link
+                  href="/studio/"
+                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border-[1.5px] border-[#141210] bg-[#FAF8F4] px-4 py-3 font-mono text-xs font-semibold text-[#141210] transition-colors hover:bg-[#F3EFE7] sm:flex-none"
+                >
+                  Explore test data in Studio
+                </Link>
+              </div>
+            </div>
+          </div>
         </section>
 
         {/* 4-Stage Architectural Pipeline */}
@@ -249,7 +288,7 @@ export default function LandingPage() {
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
               </div>
               <p className="mt-3 text-sm leading-relaxed text-[#3F3B36]">
-                Open a sample corridor, cut sections, snap corners and export DXF or GeoJSON. Works on desktop and phone. Nothing to install.
+                Open a sample scan, cut sections, snap corners and export DXF or GeoJSON. Works on desktop and phone. Nothing to install.
               </p>
               <div className="mt-5 flex flex-col gap-2.5">
                 <Link
@@ -296,33 +335,6 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Closing CTA Section */}
-        <section className="border-t border-[#DCD6CC] bg-[#FAF8F4] py-12 sm:py-16">
-          <div className="mx-auto grid max-w-7xl gap-6 px-4 sm:px-6 lg:grid-cols-12 lg:items-end">
-            <div className="lg:col-span-7">
-              <h2 className="text-2xl font-bold tracking-tight text-[#141210] sm:text-3xl">
-                Have a corridor you need drawn?
-              </h2>
-              <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#3F3B36] sm:text-base">
-                Send us a scan. We&apos;ll run it through surv.ai and send back the layered DXF so you can judge the linework yourself.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2.5 lg:col-span-5 lg:justify-end">
-              <a
-                href="mailto:adam@surv.ai?subject=Scan%20for%20surv.ai"
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#141210] px-5 py-3 text-sm font-semibold text-[#FAF8F4] shadow-sm transition-colors hover:bg-[#EB5E28] sm:flex-none"
-              >
-                Send a scan <ArrowRight className="h-4 w-4" />
-              </a>
-              <Link
-                href="/studio/"
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border-[1.5px] border-[#141210] bg-white px-4 py-3 font-mono text-xs font-semibold text-[#141210] transition-colors hover:bg-[#F3EFE7] sm:flex-none"
-              >
-                Open the Studio
-              </Link>
-            </div>
-          </div>
-        </section>
       </main>
 
       <footer className="relative z-10 border-t border-[#DCD6CC] bg-[#FAF8F4] py-7">
@@ -333,6 +345,12 @@ export default function LandingPage() {
             <span>· Make the world computationally accessible.</span>
           </div>
           <div className="flex flex-wrap items-center gap-5">
+            <a
+              href="mailto:adam@surv.ai?subject=See%20surv.ai%20on%20my%20own%20data"
+              className="font-semibold text-[#EB5E28] hover:text-[#141210]"
+            >
+              See it on your own data
+            </a>
             <Link href="/studio" className="font-semibold text-[#141210] hover:text-[#EB5E28]">
               Studio
             </Link>

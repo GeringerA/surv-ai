@@ -20,13 +20,13 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "surv.ai — LiDAR to Civil 3D linework",
+  title: "surv.ai — LiDAR to Civil 3D linework & surfaces",
   description:
-    "surv.ai turns mobile, terrestrial and drone LiDAR into layered 3D CAD — curbs, striping, poles, signs and utilities — checked in section and exported to Civil 3D.",
+    "surv.ai turns mobile, terrestrial and drone LiDAR into survey-grade 3D CAD — digital terrain models, property monuments, industrial objects, utilities and site linework — checked in section and exported to Civil 3D.",
   openGraph: {
     title: "surv.ai — Point clouds in. Civil 3D linework out.",
     description:
-      "surv.ai turns mobile, terrestrial and drone LiDAR into layered 3D CAD — curbs, striping, poles, signs and utilities — checked in section and exported to Civil 3D.",
+      "surv.ai turns mobile, terrestrial and drone LiDAR into survey-grade 3D CAD — digital terrain models, property monuments, industrial objects, utilities and site linework — checked in section and exported to Civil 3D.",
   },
 };
 

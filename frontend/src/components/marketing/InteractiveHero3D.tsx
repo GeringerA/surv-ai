@@ -560,7 +560,7 @@ export function InteractiveHero3D() {
           fallbackView
         ) : !bundle ? (
           <div className="flex h-full items-center justify-center font-mono text-xs text-zinc-400">
-            Streaming 220,000-point 3D corridor...
+            Streaming 220,000-point 3D scan...
           </div>
         ) : (
           <WebGLErrorBoundary fallback={fallbackView}>
@@ -593,7 +593,7 @@ export function InteractiveHero3D() {
           <div className="mt-0.5 truncate text-zinc-100 tabular-nums">
             {hoverPt
               ? `X ${formatCoord(hoverPt[0], unit, 2)}  Y ${formatCoord(hoverPt[1], unit, 2)}  Z ${formatCoord(hoverPt[2], unit, 2)} ${uShort}`
-              : `${bundle ? bundle.pointCloud.point_count.toLocaleString() : "220,000"} points · real scan`}
+              : `${bundle ? bundle.pointCloud.point_count.toLocaleString() : "220,000"} points · sample scan`}
           </div>
         </div>
       </div>
