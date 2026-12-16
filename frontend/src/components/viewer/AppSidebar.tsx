@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Box, BrainCircuit, Cpu, Database, Home, Info, Layers } from "lucide-react";
 
+import { SurvLogoMark } from "@/components/brand/SurvLogoMark";
 import { api, HealthInfo, shouldUseStaticDemoOnly } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -32,10 +33,10 @@ export function AppSidebar() {
   const visibleNavItems = staticOnly ? NAV_ITEMS.filter((item) => item.href === "/studio") : NAV_ITEMS;
 
   return (
-    <aside className="flex h-full w-14 shrink-0 flex-col items-center justify-between border-r border-[#222225] bg-[#0a0a0a] py-2.5">
+    <aside className="hidden h-full w-14 shrink-0 flex-col items-center justify-between border-r border-[#222225] bg-[#0a0a0a] py-2.5 md:flex">
       <div className="flex w-full flex-col items-center gap-3">
-        <Link href="/" title="SURV.AI Home" className="flex h-9 w-9 items-center justify-center rounded-sm border border-[#323238] bg-[#111113] font-mono text-[11px] font-bold tracking-tighter text-zinc-100 hover:border-amber-600/70 hover:text-amber-500">
-          S.AI
+        <Link href="/" title="surv.ai Home" className="flex h-9 w-9 items-center justify-center rounded-sm border border-[#323238] bg-[#111113] text-[#FAF8F4] hover:border-[#EB5E28] hover:text-[#EB5E28]">
+          <SurvLogoMark className="h-5 w-auto" strokeWidth={11} />
         </Link>
         <nav className="flex w-full flex-col items-center gap-1 px-1.5">
           {visibleNavItems.map(({ href, label, Icon }) => {
@@ -47,10 +48,10 @@ export function AppSidebar() {
                 title={label}
                 className={cn(
                   "relative flex h-9 w-full items-center justify-center rounded-sm border transition-colors",
-                  active ? "border-[#2e2e33] bg-[#18181b] text-amber-500" : "border-transparent text-zinc-500 hover:bg-[#141416] hover:text-zinc-200"
+                  active ? "border-[#2e2e33] bg-[#18181b] text-[#EB5E28]" : "border-transparent text-zinc-500 hover:bg-[#141416] hover:text-zinc-200"
                 )}
               >
-                {active && <span className="absolute top-1 bottom-1 left-0 w-0.5 bg-amber-600" />}
+                {active && <span className="absolute top-1 bottom-1 left-0 w-0.5 bg-[#EB5E28]" />}
                 <Icon className="h-4 w-4" />
               </Link>
             );

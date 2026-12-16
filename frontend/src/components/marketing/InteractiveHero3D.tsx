@@ -1,8 +1,8 @@
 "use client";
 
-import React, { Component, useEffect, useMemo, useRef, useState } from "react";
+import React, { Component, type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Line, OrbitControls } from "@react-three/drei";
 import Link from "next/link";
 import { ArrowUpRight, Pause, Play } from "lucide-react";
@@ -73,6 +73,73 @@ class WebGLErrorBoundary extends Component<{ fallback: React.ReactNode; children
   render() { return this.state.err ? this.props.fallback : this.props.children; }
 }
 
+function pickHeroPointAtClientXY(
+  clientX: number,
+  clientY: number,
+  camera: THREE.Camera,
+  dom: HTMLElement,
+  positions: Float32Array,
+  fallbackZ: number
+): THREE.Vector3 | null {
+  const rect = dom.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return null;
+  const px = clientX - rect.left;
+  const py = clientY - rect.top;
+  camera.updateMatrixWorld();
+  const vp = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  const m = vp.elements;
+  const n = Math.floor(positions.length / 3);
+
+  const tightR2 = 14 * 14;
+  const wideR2 = 36 * 36;
+  let bestCloseIdx = -1;
+  let bestCloseZ = Infinity;
+  let bestWideIdx = -1;
+  let bestWideD2 = Infinity;
+
+  for (let i = 0; i < n; i++) {
+    const o = i * 3;
+    const x = positions[o];
+    const y = positions[o + 1];
+    const z = positions[o + 2];
+    const w = m[3] * x + m[7] * y + m[11] * z + m[15];
+    if (w <= 0) continue;
+    const ndcX = (m[0] * x + m[4] * y + m[8] * z + m[12]) / w;
+    const ndcY = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w;
+    const ndcZ = (m[2] * x + m[6] * y + m[10] * z + m[14]) / w;
+    if (ndcZ < -1 || ndcZ > 1) continue;
+    const sx = (ndcX * 0.5 + 0.5) * rect.width;
+    const sy = (-ndcY * 0.5 + 0.5) * rect.height;
+    const d2 = (sx - px) * (sx - px) + (sy - py) * (sy - py);
+    if (d2 <= tightR2) {
+      if (ndcZ < bestCloseZ) {
+        bestCloseZ = ndcZ;
+        bestCloseIdx = i;
+      }
+    } else if (d2 <= wideR2 && d2 < bestWideD2) {
+      bestWideD2 = d2;
+      bestWideIdx = i;
+    }
+  }
+
+  const pickIdx = bestCloseIdx >= 0 ? bestCloseIdx : bestWideIdx;
+  if (pickIdx >= 0) {
+    const o = pickIdx * 3;
+    return new THREE.Vector3(positions[o], positions[o + 1], positions[o + 2]);
+  }
+
+  const ndc = new THREE.Vector2((px / rect.width) * 2 - 1, -(py / rect.height) * 2 + 1);
+  const rc = new THREE.Raycaster();
+  rc.setFromCamera(ndc, camera);
+  const hit = new THREE.Vector3();
+  if (rc.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -fallbackZ), hit)) {
+    hit.x = THREE.MathUtils.clamp(hit.x, -60, 60);
+    hit.y = THREE.MathUtils.clamp(hit.y, -60, 60);
+    return hit;
+  }
+  return null;
+}
+
 function HeroScene({
   bundle,
   colorMode,
@@ -88,8 +155,30 @@ function HeroScene({
   onPauseOrbit: () => void;
   onHoverCoords: (pt: [number, number, number] | null) => void;
 }) {
+  const { camera, gl } = useThree();
   const materialRef = useRef<THREE.ShaderMaterial | null>(null);
+  const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
+  const pivotGizmoRef = useRef<THREE.Group | null>(null);
+  const isDraggingRef = useRef(false);
+  const pivotShowUntilRef = useRef(0);
+  const flyRef = useRef<{
+    startTarget: THREE.Vector3;
+    endTarget: THREE.Vector3;
+    startCamPos: THREE.Vector3;
+    endCamPos: THREE.Vector3;
+    startTime: number;
+    durationMs: number;
+  } | null>(null);
   const shaderArgs = useMemo(() => buildPointCloudShaderArgs(), []);
+  const crosshairGeom = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute(
+      "position",
+      new THREE.Float32BufferAttribute([-1.5, 0, 0, 1.5, 0, 0, 0, -1.5, 0, 0, 1.5, 0, 0, 0, -1.5, 0, 0, 1.5], 3)
+    );
+    return g;
+  }, []);
+  useEffect(() => () => crosshairGeom.dispose(), [crosshairGeom]);
 
   const geometry = useMemo(() => {
     const geom = new THREE.BufferGeometry();
@@ -139,11 +228,103 @@ function HeroScene({
     [bundle, layers]
   );
 
+  useEffect(() => {
+    const dom = gl.domElement;
+    const setPivotFromClient = (clientX: number, clientY: number) => {
+      onPauseOrbit();
+      const controls = controlsRef.current;
+      if (!controls) return;
+      const hit = pickHeroPointAtClientXY(
+        clientX,
+        clientY,
+        camera,
+        dom,
+        bundle.cloud.positions,
+        controls.target.z
+      );
+      if (!hit) return;
+      const delta = hit.clone().sub(controls.target);
+      flyRef.current = {
+        startTarget: controls.target.clone(),
+        endTarget: hit,
+        startCamPos: camera.position.clone(),
+        endCamPos: camera.position.clone().add(delta),
+        startTime: performance.now(),
+        durationMs: 220,
+      };
+      pivotShowUntilRef.current = performance.now() + 1100;
+    };
+
+    const onDblClick = (e: MouseEvent) => {
+      setPivotFromClient(e.clientX, e.clientY);
+    };
+
+    let touchDown: { id: number; x: number; y: number; ts: number } | null = null;
+    let lastTap: { x: number; y: number; ts: number } | null = null;
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType !== "touch") return;
+      if (!e.isPrimary) {
+        touchDown = null;
+        return;
+      }
+      touchDown = { id: e.pointerId, x: e.clientX, y: e.clientY, ts: performance.now() };
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (e.pointerType !== "touch" || !touchDown || touchDown.id !== e.pointerId) return;
+      const now = performance.now();
+      const moved = Math.hypot(e.clientX - touchDown.x, e.clientY - touchDown.y);
+      const held = now - touchDown.ts;
+      touchDown = null;
+      if (moved > 14 || held > 320) return;
+
+      if (lastTap && now - lastTap.ts < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 28) {
+        lastTap = null;
+        setPivotFromClient(e.clientX, e.clientY);
+      } else {
+        lastTap = { x: e.clientX, y: e.clientY, ts: now };
+      }
+    };
+
+    dom.addEventListener("dblclick", onDblClick);
+    dom.addEventListener("pointerdown", onPointerDown);
+    dom.addEventListener("pointerup", onPointerUp);
+    return () => {
+      dom.removeEventListener("dblclick", onDblClick);
+      dom.removeEventListener("pointerdown", onPointerDown);
+      dom.removeEventListener("pointerup", onPointerUp);
+    };
+  }, [gl, camera, bundle, onPauseOrbit]);
+
+  useFrame(() => {
+    const now = performance.now();
+    const controls = controlsRef.current;
+    const fly = flyRef.current;
+    if (fly && controls) {
+      const t = Math.min(1, (now - fly.startTime) / Math.max(1, fly.durationMs));
+      const ease = 1 - Math.pow(1 - t, 3);
+      controls.target.lerpVectors(fly.startTarget, fly.endTarget, ease);
+      camera.position.lerpVectors(fly.startCamPos, fly.endCamPos, ease);
+      controls.update();
+      if (t >= 1) flyRef.current = null;
+    }
+    const gizmo = pivotGizmoRef.current;
+    if (gizmo) {
+      const show = isDraggingRef.current || pivotShowUntilRef.current > now;
+      gizmo.visible = show;
+      if (show && controls) {
+        gizmo.position.copy(controls.target);
+        gizmo.scale.setScalar(Math.max(0.05, camera.position.distanceTo(controls.target) * 0.018));
+      }
+    }
+  });
+
   const maxDist = bundle.tileId === "co_intersection" ? 56 : 32;
 
   return (
     <>
-      <color attach="background" args={["#090d14"]} />
+      <color attach="background" args={["#0B0E13"]} />
       <points
         geometry={geometry}
         frustumCulled={false}
@@ -208,16 +389,41 @@ function HeroScene({
         );
       })}
 
+      <group ref={pivotGizmoRef} visible={false}>
+        <mesh renderOrder={999}>
+          <octahedronGeometry args={[0.9, 0]} />
+          <meshBasicMaterial color="#EB5E28" wireframe depthTest={false} />
+        </mesh>
+        <lineSegments geometry={crosshairGeom} renderOrder={999}>
+          <lineBasicMaterial color="#22d3ee" depthTest={false} />
+        </lineSegments>
+      </group>
+
       <OrbitControls
+        ref={controlsRef}
         makeDefault
         target={[0.0, 0.0, 0.8]}
         autoRotate={autoOrbit}
         autoRotateSpeed={0.42}
         enableDamping
         dampingFactor={0.07}
+        enablePan
+        enableRotate
+        enableZoom
+        screenSpacePanning
+        mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }}
+        touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
         minDistance={3.0}
         maxDistance={maxDist}
-        onStart={onPauseOrbit}
+        onStart={() => {
+          isDraggingRef.current = true;
+          flyRef.current = null;
+          onPauseOrbit();
+        }}
+        onEnd={() => {
+          isDraggingRef.current = false;
+          pivotShowUntilRef.current = performance.now() + 500;
+        }}
       />
     </>
   );
@@ -256,23 +462,24 @@ export function InteractiveHero3D() {
   }, [tileId]);
 
   const uShort = UNIT_META[unit].short;
+  const handlePauseOrbit = useCallback(() => setAutoOrbit(false), []);
   const toggleLayer = (k: LayerToggleKey) => setLayers((prev) => ({ ...prev, [k]: !prev[k] }));
   const camPos: [number, number, number] =
     tileId === "co_intersection" ? [15.0, -21.0, 14.5] : [7.6, -9.2, 5.8];
 
   const fallbackView = (
-    <div className="flex h-full w-full items-center justify-center bg-[#090d14] font-mono text-xs text-zinc-400">
+    <div className="flex h-full w-full items-center justify-center bg-[#0B0E13] px-6 text-center font-mono text-xs text-zinc-400">
       WebGL2 viewport unavailable — open Interactive 3D Studio to inspect locally.
     </div>
   );
 
   return (
-    <div className="relative flex h-[500px] w-full flex-col overflow-hidden rounded-2xl border border-white/[0.1] bg-[#090d14] shadow-[0_28px_90px_rgba(0,0,0,0.72)] lg:h-[580px]">
-      {/* Minimal Mach9-style Header Bar */}
-      <div className="z-20 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] bg-[#0b1018]/90 px-4 py-2.5 backdrop-blur-md">
-        <div className="flex items-center gap-2 font-mono text-[11px]">
-          <span className="inline-flex h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
-          <div className="flex rounded-md border border-white/10 bg-black/50 p-0.5">
+    <div className="relative flex h-[470px] w-full flex-col overflow-hidden rounded-2xl border-[1.5px] border-[#141210] bg-white shadow-[0_24px_64px_rgba(20,18,16,0.10)] sm:h-[540px] lg:h-[600px]">
+      {/* Architectural Light Header Bar */}
+      <div className="z-20 flex flex-wrap items-center justify-between gap-2 border-b border-[#DCD6CC] bg-[#FAF8F4] px-3 py-2 sm:px-4 sm:py-2.5">
+        <div className="flex min-w-0 max-w-full items-center gap-2 font-mono text-[11px]">
+          <span className="inline-flex h-2 w-2 shrink-0 rounded-full bg-[#EB5E28]" />
+          <div className="no-scrollbar flex overflow-x-auto rounded-lg border border-[#DCD6CC] bg-[#F3EFE7] p-0.5">
             {([
               ["co_intersection", "Signalized Intersection"],
               ["x_nw_02", "Urban Median"],
@@ -282,8 +489,8 @@ export function InteractiveHero3D() {
                 key={tid}
                 type="button"
                 onClick={() => setTileId(tid)}
-                className={`rounded px-2.5 py-1 text-[10px] font-semibold transition-colors ${
-                  tileId === tid ? "bg-emerald-400 text-black" : "text-zinc-400 hover:text-white"
+                className={`shrink-0 rounded-md px-2.5 py-1 text-[10px] font-semibold transition-colors ${
+                  tileId === tid ? "bg-[#141210] text-[#FAF8F4]" : "text-[#6D665E] hover:text-[#141210]"
                 }`}
               >
                 {label}
@@ -292,16 +499,16 @@ export function InteractiveHero3D() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
-          <div className="flex rounded-md border border-white/10 bg-black/50 p-0.5" title="Display units: ft -> sft -> m">
+        <div className="no-scrollbar flex max-w-full items-center gap-1.5 overflow-x-auto font-mono text-[10px]">
+          <div className="flex shrink-0 rounded-lg border border-[#DCD6CC] bg-[#F3EFE7] p-0.5" title="Display units: ft -> sft -> m">
             {SURVEY_UNIT_ORDER.map((u) => (
               <button
                 key={u}
                 type="button"
                 onClick={() => setUnit(u)}
                 title={UNIT_META[u].tooltip}
-                className={`rounded px-2 py-1 font-semibold transition-colors ${
-                  unit === u ? "bg-amber-400 text-black" : "text-zinc-400 hover:text-white"
+                className={`rounded-md px-2 py-1 font-semibold transition-colors ${
+                  unit === u ? "bg-[#EB5E28] text-white" : "text-[#6D665E] hover:text-[#141210]"
                 }`}
               >
                 {UNIT_META[u].short}
@@ -309,7 +516,7 @@ export function InteractiveHero3D() {
             ))}
           </div>
 
-          <div className="flex rounded-md border border-white/10 bg-black/50 p-0.5">
+          <div className="flex shrink-0 rounded-lg border border-[#DCD6CC] bg-[#F3EFE7] p-0.5">
             {([
               ["rgb", "True Color"],
               ["relief", "Relief"],
@@ -318,8 +525,10 @@ export function InteractiveHero3D() {
                 key={m}
                 type="button"
                 onClick={() => setColorMode(m)}
-                className={`rounded px-2 py-1 font-semibold transition-colors ${
-                  colorMode === m ? "bg-cyan-500/25 text-cyan-300" : "text-zinc-400 hover:text-white"
+                className={`rounded-md px-2 py-1 font-semibold transition-colors ${
+                  colorMode === m
+                    ? "border border-[#EB5E28]/35 bg-[#FDEAE2] text-[#EB5E28]"
+                    : "text-[#6D665E] hover:text-[#141210]"
                 }`}
               >
                 {lbl}
@@ -330,15 +539,15 @@ export function InteractiveHero3D() {
           <button
             type="button"
             onClick={() => setAutoOrbit((v) => !v)}
-            className="flex items-center gap-1 rounded-md border border-white/10 bg-black/50 px-2.5 py-1 text-zinc-300 hover:border-white/25"
+            className="flex shrink-0 items-center gap-1 rounded-lg border border-[#DCD6CC] bg-white px-2.5 py-1 font-semibold text-[#141210] hover:border-[#141210]"
           >
-            {autoOrbit ? <Pause className="h-3 w-3 text-amber-400" /> : <Play className="h-3 w-3 text-emerald-400" />}
+            {autoOrbit ? <Pause className="h-3 w-3 text-[#EB5E28]" /> : <Play className="h-3 w-3 text-emerald-600" />}
             <span>Orbit</span>
           </button>
 
           <Link
             href={`/studio?demo=${tileId}`}
-            className="flex items-center gap-1 rounded-md bg-white px-3 py-1 font-semibold text-black transition-colors hover:bg-emerald-300"
+            className="flex shrink-0 items-center gap-1 rounded-lg bg-[#141210] px-3 py-1 font-semibold text-[#FAF8F4] transition-colors hover:bg-[#EB5E28]"
           >
             Open Studio <ArrowUpRight className="h-3 w-3" />
           </Link>
@@ -346,7 +555,7 @@ export function InteractiveHero3D() {
       </div>
 
       {/* Dense Solid 3D Canvas */}
-      <div className="relative flex-1">
+      <div className="relative flex-1 bg-[#0B0E13]" style={{ touchAction: "none" }} onContextMenu={(e) => e.preventDefault()}>
         {!webglSupported ? (
           fallbackView
         ) : !bundle ? (
@@ -366,17 +575,22 @@ export function InteractiveHero3D() {
                 colorMode={colorMode}
                 layers={layers}
                 autoOrbit={autoOrbit}
-                onPauseOrbit={() => setAutoOrbit(false)}
+                onPauseOrbit={handlePauseOrbit}
                 onHoverCoords={setHoverPt}
               />
             </Canvas>
           </WebGLErrorBoundary>
         )}
 
-        {/* Top-left coordinate & surface readout */}
-        <div className="pointer-events-none absolute top-3 left-3 rounded-lg border border-white/10 bg-[#090d14]/80 px-3 py-1.5 font-mono text-[10px] backdrop-blur-md">
-          <div className="text-zinc-400">Drag to Orbit · Scroll to Zoom · {uShort}</div>
-          <div className="mt-0.5 text-zinc-100 tabular-nums">
+        {/* Top-left coordinate & navigation readout */}
+        <div className="pointer-events-none absolute top-3 left-3 max-w-[calc(100%-1.5rem)] rounded-lg border border-white/15 bg-[#0B0E13]/85 px-3 py-1.5 font-mono text-[10px] backdrop-blur-md">
+          <div className="hidden text-zinc-300 sm:block">
+            L-Drag: Orbit · Dbl-Click: Set Pivot · R-Drag: Pan · Scroll: Zoom · {uShort}
+          </div>
+          <div className="text-zinc-300 sm:hidden">
+            1-Finger: Orbit · Dbl-Tap: Pivot · 2-Finger: Pan/Zoom · {uShort}
+          </div>
+          <div className="mt-0.5 truncate text-zinc-100 tabular-nums">
             {hoverPt
               ? `X ${formatCoord(hoverPt[0], unit, 2)}  Y ${formatCoord(hoverPt[1], unit, 2)}  Z ${formatCoord(hoverPt[2], unit, 2)} ${uShort}`
               : `${bundle ? bundle.pointCloud.point_count.toLocaleString() : "220,000"} pts · Full-Height Solid Cloud`}
@@ -384,30 +598,34 @@ export function InteractiveHero3D() {
         </div>
       </div>
 
-      {/* Clean Bottom CAD Layer Bar */}
-      <div className="z-20 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] bg-[#0b1018]/95 px-4 py-2 font-mono text-[10px]">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-zinc-500">CAD LAYERS:</span>
+      {/* Bottom CAD Layer Bar */}
+      <div className="z-20 flex items-center justify-between gap-2 border-t border-[#DCD6CC] bg-[#FAF8F4] px-3 py-2 font-mono text-[10px] sm:px-4">
+        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+          <span className="mr-1 shrink-0 font-semibold text-[#6D665E]">CAD LAYERS:</span>
           {([
             ["CURBS", "Curbs (EOP/FL/TOC/BOC)", "#10b981"],
-            ["PAINT", "Paint & Crosswalks", "#facc15"],
-            ["LIGHTS", "Streetlights & Poles", "#fbbf24"],
-            ["UTILITIES", "Signs & Utilities", "#22d3ee"],
+            ["PAINT", "Paint & Crosswalks", "#eab308"],
+            ["LIGHTS", "Streetlights & Poles", "#EB5E28"],
+            ["UTILITIES", "Signs & Utilities", "#0284c7"],
           ] as const).map(([key, label, hex]) => (
             <button
               key={key}
               type="button"
               onClick={() => toggleLayer(key)}
-              className={`flex items-center gap-1.5 rounded border px-2 py-0.5 transition-all ${
-                layers[key] ? "border-white/20 bg-white/[0.06] text-zinc-100" : "border-white/5 bg-transparent text-zinc-600"
+              className={`flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-0.5 font-medium transition-all ${
+                layers[key]
+                  ? "border-[#141210]/25 bg-white text-[#141210]"
+                  : "border-[#DCD6CC] bg-transparent text-[#9B9182]"
               }`}
             >
-              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: layers[key] ? hex : "#3f3f46" }} />
+              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: layers[key] ? hex : "#C8C0B4" }} />
               {label}
             </button>
           ))}
         </div>
-        <span className="text-[10px] text-zinc-400">Automated 3D Extraction · Civil 3D / DXF Ready</span>
+        <span className="hidden shrink-0 text-[10px] font-medium text-[#6D665E] md:inline">
+          Automated 3D Extraction · Civil 3D / DXF Ready
+        </span>
       </div>
     </div>
   );

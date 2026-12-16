@@ -9,7 +9,7 @@ import { useShallow } from "zustand/react/shallow";
 import { buildPointCloudShaderArgs } from "@/components/canvas/PointCloudShaders";
 import { ParsedPointCloud } from "@/lib/api";
 import { findClassDef, MAX_CLASSES } from "@/lib/classes";
-import { isCameraInteracting, subscribeCameraInteraction } from "@/lib/cameraPerf";
+import { getCurrentCameraPivot, isCameraInteracting, subscribeCameraInteraction } from "@/lib/cameraPerf";
 import { registerLassoSelector } from "@/lib/lassoBridge";
 import { applyOrthoConstraint, findCadOsnap, OsnapHit } from "@/lib/osnap";
 import { findNearestPolylineEndpoint } from "@/lib/lineExtend";
@@ -480,7 +480,24 @@ export function PointCloudMesh({ setOrbitEnabled }: { setOrbitEnabled: (enabled:
       if (tool === "line_extend" || tool === "multiline_extend") { void useLabelStore.getState().commitExtendPreview(); return; }
       if (tool === "orbit") {
         const hit = pickAtClientXY(e.clientX, e.clientY);
-        if (hit) useViewerStore.getState().setOrbitPivot(hit.point, 0.28);
+        if (hit) {
+          useViewerStore.getState().setOrbitPivot(hit.point, 1.0);
+        } else {
+          const rect = dom.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) {
+            const ndc = new THREE.Vector2(
+              ((e.clientX - rect.left) / rect.width) * 2 - 1,
+              -((e.clientY - rect.top) / rect.height) * 2 + 1
+            );
+            const rc = new THREE.Raycaster();
+            rc.setFromCamera(ndc, camera);
+            const planeZ = getCurrentCameraPivot()?.[2] ?? 0;
+            const hv = new THREE.Vector3();
+            if (rc.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -planeZ), hv)) {
+              useViewerStore.getState().setOrbitPivot([hv.x, hv.y, planeZ], 1.0);
+            }
+          }
+        }
       }
     };
 

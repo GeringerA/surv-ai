@@ -91,14 +91,14 @@ export function ViewportStatusBar() {
       cls: "border-cyan-500/70 bg-cyan-500/20 text-cyan-300",
       tip:
         s.navMode === "orbit"
-          ? "Cyclone 360 Orbit — LMB: Orbit around clicked point | RMB/MMB: 1:1 Grab-Pan | MMB Tap: Set Pivot | Dbl-Click: Fly to point | Wheel: Zoom to cursor | WASD+Q/Z: Fly"
+          ? "One-Handed 3D Pivot Orbit — LMB: Rotate around pivot | Dbl-Click: Set pivot to cursor | RMB: Translate pivot | Wheel: Zoom to cursor | WASD+Q/Z: Fly"
           : "IVION First-Person — LMB: Look around 360° | RMB/MMB: Grab-Pan | Wheel: Walk toward cursor | WASD+Q/Z: Walk (Shift fast, Alt slow)",
     },
   ];
 
   return (
-    <div className="flex h-8 shrink-0 items-center justify-between border-t border-[#222225] bg-[#0a0a0a] px-3 text-xs text-zinc-400">
-      <div className="flex items-center gap-3 font-mono text-[11px] tabular-nums">
+    <div className="no-scrollbar flex h-8 shrink-0 items-center justify-between gap-3 overflow-x-auto border-t border-[#222225] bg-[#0a0a0a] px-3 text-xs text-zinc-400">
+      <div className="flex shrink-0 items-center gap-3 font-mono text-[11px] tabular-nums">
         <span
           className="text-zinc-200"
           title={rawCount > pcCount ? `Viewport decimated from ${formatNumber(rawCount)} raw points in source file` : undefined}
@@ -166,7 +166,7 @@ export function ViewportStatusBar() {
         </div>
       </div>
 
-      <div className="flex items-center gap-4">
+      <div className="flex shrink-0 items-center gap-4">
         <PillGroup items={COLOR_MODES} value={s.colorMode} onChange={s.setColorMode} />
 
         <div className="hidden items-center gap-2 font-mono text-[10px] lg:flex">

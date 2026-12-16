@@ -7,9 +7,9 @@ export default function AppWorkspaceLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-black text-zinc-100">
+    <div className="flex h-[100dvh] w-full overflow-hidden bg-[#0B0E13] text-zinc-100">
       <AppSidebar />
-      <main className="relative flex-1 overflow-hidden">{children}</main>
+      <main className="relative min-w-0 flex-1 overflow-hidden">{children}</main>
     </div>
   );
 }

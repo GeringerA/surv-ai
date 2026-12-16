@@ -6,30 +6,49 @@
 }
 
 :root {
-  color-scheme: dark;
+  --surv-paper: #FAF8F4;
+  --surv-surface: #FFFFFF;
+  --surv-cream: #F3EFE7;
+  --surv-ink: #141210;
+  --surv-body: #3F3B36;
+  --surv-muted: #6D665E;
+  --surv-border: #DCD6CC;
+  --surv-orange: #EB5E28;
+  --surv-orange-hover: #D44B17;
+  --surv-orange-soft: #FDEAE2;
+  color-scheme: light dark;
 }
 
 body {
-  background-color: #000000;
-  color: #f4f4f5;
+  background-color: var(--surv-paper);
+  color: var(--surv-ink);
   font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
 }
 
-/* Industrial hairline scrollbars */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Architectural hairline scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0a0a0a;
+  background: #F3EFE7;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #27272a;
-  border-radius: 1px;
+  background: #C8C0B4;
+  border-radius: 2px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #3f3f46;
+  background: #9B9182;
 }

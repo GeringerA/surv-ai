@@ -76,8 +76,8 @@ export function FloatingToolbar() {
   const minVerts = v.activeTool === "polygon" ? 3 : 2;
 
   return (
-    <div className="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-[#222225] bg-[#0a0a0a] px-3 py-1">
-      <div className="flex items-center gap-1">
+    <div className="no-scrollbar flex min-h-10 shrink-0 flex-nowrap items-center justify-between gap-x-2 gap-y-1 overflow-x-auto border-b border-[#222225] bg-[#0a0a0a] px-2.5 py-1 sm:flex-wrap sm:px-3">
+      <div className="flex shrink-0 items-center gap-1">
         {TOOLS.map(({ id, label, shortcut, Icon }) => (
           <button
             key={id}
@@ -91,7 +91,7 @@ export function FloatingToolbar() {
             title={`${label} [${shortcut}]`}
             className={cn(
               "flex h-7 items-center gap-1.5 rounded-sm px-2 text-xs font-medium transition-colors",
-              v.activeTool === id ? "bg-amber-600 text-black" : "text-zinc-400 hover:bg-[#18181b] hover:text-zinc-100"
+              v.activeTool === id ? "bg-[#EB5E28] text-white" : "text-zinc-400 hover:bg-[#18181b] hover:text-zinc-100"
             )}
           >
             <Icon className="h-3.5 w-3.5" />
@@ -125,7 +125,7 @@ export function FloatingToolbar() {
         )}
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         <div className="hidden items-center gap-0.5 rounded-sm border border-[#222225] bg-[#111113] p-0.5 md:flex">
           {PRESETS.map((p) => (
             <button key={p.id} onClick={() => v.triggerCameraPreset(p.id)} className="h-5.5 rounded-sm px-1.5 font-mono text-[10px] font-semibold text-zinc-400 hover:bg-[#18181b] hover:text-zinc-100">

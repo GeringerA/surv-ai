@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -12,10 +12,17 @@ const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
 });
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  themeColor: "#FAF8F4",
+};
+
 export const metadata: Metadata = {
-  title: "SURV.AI — ML-Powered LiDAR Feature Extraction",
+  title: "surv.ai — Make the world computationally accessible.",
   description:
-    "Train custom PyTorch 3D CNNs, annotate point clouds with smart snapping, run GPU inference, and export civil CAD/DXF deliverables.",
+    "Unified AI-native spatial platform for capturing, processing, modeling, and delivering survey-grade 3D CAD from mobile LiDAR.",
 };
 
 export default function RootLayout({
@@ -26,9 +33,11 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${jetbrainsMono.variable} dark h-full antialiased`}
+      className={`${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-black text-zinc-100">{children}</body>
+      <body className="min-h-full overflow-x-hidden bg-[#FAF8F4] text-[#141210]">
+        {children}
+      </body>
     </html>
   );
 }

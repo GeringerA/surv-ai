@@ -2,9 +2,11 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { FolderOpen, Plus, RefreshCw, Upload, X } from "lucide-react";
+import Link from "next/link";
+import { FolderOpen, Layers, PanelRight, Plus, RefreshCw, Upload, X } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 
+import { SurvLogoMark } from "@/components/brand/SurvLogoMark";
 import { ClassPalette } from "@/components/labeling/ClassPalette";
 import { LassoOverlay } from "@/components/labeling/LassoOverlay";
 import { PillGroup } from "@/components/ui/Mini";
@@ -17,7 +19,7 @@ import { RightInspector } from "@/components/viewer/RightInspector";
 import { LineExtendHud } from "@/components/viewer/LineExtendHud";
 import { TraceHud } from "@/components/viewer/TraceHud";
 import { ViewportStatusBar } from "@/components/viewer/ViewportStatusBar";
-import { api, LocalLasInspectDTO } from "@/lib/api";
+import { api, LocalLasInspectDTO, shouldUseStaticDemoOnly } from "@/lib/api";
 import { findClassDef } from "@/lib/classes";
 import { focusOnGeometry } from "@/lib/geometryUtils";
 import { formatLength, SURVEY_UNIT_ORDER, SurveyUnit, UNIT_META } from "@/lib/units";
@@ -91,8 +93,11 @@ export default function StudioPage() {
   const [localInspect, setLocalInspect] = useState<LocalLasInspectDTO | null>(null);
   const [localBusy, setLocalBusy] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [mobilePanel, setMobilePanel] = useState<"none" | "classes" | "inspector">("none");
+  const [staticOnly, setStaticOnly] = useState(true);
   const localModalOpenRef = useRef(false);
   useEffect(() => { localModalOpenRef.current = localModalOpen; }, [localModalOpen]);
+  useEffect(() => { setStaticOnly(shouldUseStaticDemoOnly()); }, []);
 
   useEffect(() => {
     void (async () => {
@@ -239,24 +244,27 @@ export default function StudioPage() {
   const strokeCls = v.activeStrokeStats ? findClassDef(l.classes, v.activeStrokeStats.classId) : undefined;
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-black">
-      <div className="flex h-10 shrink-0 items-center justify-between border-b border-[#222225] bg-[#0a0a0a] px-3">
-        <div className="flex items-center gap-3">
-          <span className="font-mono text-xs font-bold tracking-wider text-zinc-100">
-            SURV.AI <span className="text-amber-500">{"//"}</span> STUDIO
-          </span>
+    <div className="flex h-full w-full flex-col overflow-hidden bg-[#0B0E13]">
+      <div className="flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-[#222225] bg-[#0a0a0a] px-2.5 py-1.5 sm:px-3 sm:py-1">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <Link href="/" title="Back to surv.ai Home" className="flex shrink-0 items-center gap-1.5 font-mono text-xs font-bold tracking-tight text-zinc-100 hover:text-[#EB5E28]">
+            <SurvLogoMark className="h-4 w-auto md:hidden" strokeWidth={11} />
+            <span>surv.ai</span>
+            <span className="text-[#EB5E28]">/</span>
+            <span className="hidden text-zinc-400 sm:inline">studio</span>
+          </Link>
           <select
             value={v.activePointCloud?.id || ""}
             onChange={(e) => void v.selectPointCloud(e.target.value, l.activeAnnotatorId)}
-            className="rounded-sm border border-[#323238] bg-[#111113] px-2.5 py-1 font-mono text-[11px] text-zinc-200 outline-none focus:border-amber-600"
+            className="max-w-[140px] truncate rounded-sm border border-[#323238] bg-[#111113] px-2 py-1 font-mono text-[11px] text-zinc-200 outline-none focus:border-[#EB5E28] sm:max-w-[260px] sm:px-2.5"
           >
             {v.pointClouds.map((pc) => (
               <option key={pc.id} value={pc.id}>{pc.name} ({pc.filename})</option>
             ))}
           </select>
 
-          <div className="flex items-center gap-1.5">
-            <PillGroup items={UNIT_ITEMS} value={v.displayUnit} onChange={v.setDisplayUnit} activeClass="bg-amber-600 font-semibold text-black" />
+          <div className="flex shrink-0 items-center gap-1.5">
+            <PillGroup items={UNIT_ITEMS} value={v.displayUnit} onChange={v.setDisplayUnit} activeClass="bg-[#EB5E28] font-semibold text-white" />
             {v.activePointCloud?.source_unit && (
               <span className="hidden rounded-sm border border-[#222225] bg-[#111113] px-1.5 py-0.5 font-mono text-[9px] text-zinc-500 xl:inline" title={UNIT_META[v.activePointCloud.source_unit]?.tooltip || ""}>
                 src: {UNIT_META[v.activePointCloud.source_unit]?.short || v.activePointCloud.source_unit}
@@ -264,50 +272,81 @@ export default function StudioPage() {
             )}
           </div>
           {v.loadingCloud && (
-            <span className="flex items-center gap-1 font-mono text-[11px] text-amber-400">
-              <RefreshCw className="h-3 w-3 animate-spin" /> Loading binary stream...
+            <span className="flex items-center gap-1 font-mono text-[11px] text-[#EB5E28]">
+              <RefreshCw className="h-3 w-3 animate-spin" /> <span className="hidden sm:inline">Loading binary stream...</span>
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => { setLocalError(null); setLocalModalOpen(true); }}
-            disabled={uploading || !v.activeProjectId}
-            title="Import a large multi-GB local .LAS/.LAZ scan directly from disk"
-            className="flex items-center gap-1.5 rounded-sm border border-amber-600/60 bg-amber-600/15 px-2.5 py-1 text-[11px] font-medium text-amber-400 hover:bg-amber-600/25 disabled:opacity-50"
-          >
-            <FolderOpen className="h-3.5 w-3.5" /> <span>Open Local .LAZ</span>
-          </button>
-          <div className="flex items-center">
-            <select
-              value={uploadUnit}
-              onChange={(e) => setUploadUnit(e.target.value as "auto" | SurveyUnit)}
-              className="rounded-l-sm border border-r-0 border-[#323238] bg-[#111113] px-1.5 py-1 font-mono text-[10px] text-zinc-300 outline-none focus:border-amber-600"
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1.5 lg:hidden">
+            <button
+              type="button"
+              onClick={() => setMobilePanel((p) => (p === "classes" ? "none" : "classes"))}
+              className={`flex items-center gap-1 rounded-sm border px-2 py-1 font-mono text-[10px] font-semibold transition-colors ${
+                mobilePanel === "classes"
+                  ? "border-[#EB5E28] bg-[#EB5E28] text-white"
+                  : "border-[#323238] bg-[#141416] text-zinc-200"
+              }`}
             >
-              <option value="auto">LAS: Auto</option>
-              <option value="intl_ft">LAS: ft</option>
-              <option value="us_ft">LAS: sft</option>
-              <option value="m">LAS: m</option>
-            </select>
-            <label className="flex cursor-pointer items-center gap-1.5 rounded-r-sm border border-[#323238] bg-[#141416] px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:border-amber-600/60">
-              <Upload className="h-3.5 w-3.5 text-amber-500" />
-              <span>{uploading ? "Processing..." : "Upload .LAS/.LAZ"}</span>
-              <input type="file" accept=".las,.laz" onChange={handleUploadLas} className="hidden" disabled={uploading} />
-            </label>
+              <Layers className="h-3 w-3" /> <span>Classes</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobilePanel((p) => (p === "inspector" ? "none" : "inspector"))}
+              className={`flex items-center gap-1 rounded-sm border px-2 py-1 font-mono text-[10px] font-semibold transition-colors ${
+                mobilePanel === "inspector"
+                  ? "border-[#EB5E28] bg-[#EB5E28] text-white"
+                  : "border-[#323238] bg-[#141416] text-zinc-200"
+              }`}
+            >
+              <PanelRight className="h-3 w-3" /> <span>Inspector</span>
+            </button>
           </div>
-          <button onClick={handleGenerateSample} disabled={uploading} className="flex items-center gap-1 rounded-sm border border-[#323238] bg-[#141416] px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:border-amber-600/60 disabled:opacity-50">
-            <Plus className="h-3.5 w-3.5 text-zinc-400" /> New Synthetic Tile
-          </button>
+
+          {!staticOnly && (
+            <div className="hidden items-center gap-2 md:flex">
+              <button
+                type="button"
+                onClick={() => { setLocalError(null); setLocalModalOpen(true); }}
+                disabled={uploading || !v.activeProjectId}
+                title="Import a large multi-GB local .LAS/.LAZ scan directly from disk"
+                className="flex items-center gap-1.5 rounded-sm border border-[#EB5E28]/60 bg-[#EB5E28]/15 px-2.5 py-1 text-[11px] font-medium text-[#EB5E28] hover:bg-[#EB5E28]/25 disabled:opacity-50"
+              >
+                <FolderOpen className="h-3.5 w-3.5" /> <span>Open Local .LAZ</span>
+              </button>
+              <div className="flex items-center">
+                <select
+                  value={uploadUnit}
+                  onChange={(e) => setUploadUnit(e.target.value as "auto" | SurveyUnit)}
+                  className="rounded-l-sm border border-r-0 border-[#323238] bg-[#111113] px-1.5 py-1 font-mono text-[10px] text-zinc-300 outline-none focus:border-[#EB5E28]"
+                >
+                  <option value="auto">LAS: Auto</option>
+                  <option value="intl_ft">LAS: ft</option>
+                  <option value="us_ft">LAS: sft</option>
+                  <option value="m">LAS: m</option>
+                </select>
+                <label className="flex cursor-pointer items-center gap-1.5 rounded-r-sm border border-[#323238] bg-[#141416] px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:border-[#EB5E28]/60">
+                  <Upload className="h-3.5 w-3.5 text-[#EB5E28]" />
+                  <span>{uploading ? "Processing..." : "Upload .LAS/.LAZ"}</span>
+                  <input type="file" accept=".las,.laz" onChange={handleUploadLas} className="hidden" disabled={uploading} />
+                </label>
+              </div>
+              <button onClick={handleGenerateSample} disabled={uploading} className="flex items-center gap-1 rounded-sm border border-[#323238] bg-[#141416] px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:border-[#EB5E28]/60 disabled:opacity-50">
+                <Plus className="h-3.5 w-3.5 text-zinc-400" /> New Synthetic Tile
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
       <FloatingToolbar />
 
       <div className="relative flex flex-1 overflow-hidden">
-        <ClassPalette />
-        <div className="relative flex-1 overflow-hidden bg-black">
+        <div className="hidden h-full lg:flex">
+          <ClassPalette />
+        </div>
+        <div className="relative flex-1 overflow-hidden bg-[#0B0E13]">
           <ViewerCanvas />
           <LassoOverlay />
           <LimitBoxHud />
@@ -315,15 +354,15 @@ export default function StudioPage() {
           <TraceHud />
           <LineExtendHud />
           {l.historyToast && (
-            <div className="pointer-events-none absolute top-3 left-1/2 z-30 -translate-x-1/2 rounded-sm border border-amber-500/50 bg-[#0a0a0d]/95 px-3 py-1 font-mono text-[11px] text-amber-300 shadow-lg">
+            <div className="pointer-events-none absolute top-3 left-1/2 z-30 -translate-x-1/2 rounded-sm border border-[#EB5E28]/50 bg-[#0a0a0d]/95 px-3 py-1 font-mono text-[11px] text-[#EB5E28] shadow-lg">
               {l.historyToast}
             </div>
           )}
           {v.activeStrokeStats && v.activeStrokeStats.count > 0 && (
-            <div className="pointer-events-none absolute bottom-11 left-1/2 z-30 -translate-x-1/2 rounded-sm border border-amber-500/60 bg-[#0a0a0d]/95 px-3 py-1 font-mono text-[11px] text-zinc-100 shadow-lg">
+            <div className="pointer-events-none absolute bottom-11 left-1/2 z-30 -translate-x-1/2 rounded-sm border border-[#EB5E28]/60 bg-[#0a0a0d]/95 px-3 py-1 font-mono text-[11px] text-zinc-100 shadow-lg">
               {v.activeStrokeStats.mode === "erase" ? "ERASED " : "LABELED "}
-              <span className="font-semibold text-amber-400">+{formatNumber(v.activeStrokeStats.count)} pts</span> →{" "}
-              <span className="font-semibold" style={{ color: strokeCls?.hexColor || "#fbbf24" }}>
+              <span className="font-semibold text-[#EB5E28]">+{formatNumber(v.activeStrokeStats.count)} pts</span> →{" "}
+              <span className="font-semibold" style={{ color: strokeCls?.hexColor || "#EB5E28" }}>
                 {strokeCls?.name || `Class ${v.activeStrokeStats.classId}`}
               </span>
               <span className="ml-2 text-[10px] text-zinc-500">Ctrl+Z to undo</span>
@@ -332,7 +371,35 @@ export default function StudioPage() {
           <InspectHud />
           <ProfileSliceDrawer />
         </div>
-        <RightInspector />
+        <div className="hidden h-full lg:flex">
+          <RightInspector />
+        </div>
+
+        {mobilePanel !== "none" && (
+          <div className="absolute inset-0 z-40 flex lg:hidden">
+            {mobilePanel === "inspector" && (
+              <div className="flex-1 bg-black/60 backdrop-blur-xs" onClick={() => setMobilePanel("none")} />
+            )}
+            <div className="relative flex h-full max-w-[85vw] flex-col bg-[#0a0a0a] shadow-2xl">
+              <div className="flex items-center justify-between border-b border-[#222225] px-3 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-zinc-300">
+                <span>{mobilePanel === "classes" ? "Classes & Brush" : "Model & CAD Inspector"}</span>
+                <button
+                  type="button"
+                  onClick={() => setMobilePanel("none")}
+                  className="rounded-sm border border-[#323238] p-1 text-zinc-400 hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="min-h-0 flex-1 overflow-hidden">
+                {mobilePanel === "classes" ? <ClassPalette /> : <RightInspector />}
+              </div>
+            </div>
+            {mobilePanel === "classes" && (
+              <div className="flex-1 bg-black/60 backdrop-blur-xs" onClick={() => setMobilePanel("none")} />
+            )}
+          </div>
+        )}
       </div>
 
       <ViewportStatusBar />

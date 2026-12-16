@@ -179,7 +179,7 @@ function SurveyCameraController({
 
     const gizmo = pivotGizmoRef.current;
     if (gizmo) {
-      const show = (dragRef.current?.active && dragRef.current.mode === "orbit") || pivotShowUntilRef.current > now;
+      const show = (dragRef.current?.active && (dragRef.current.mode === "orbit" || dragRef.current.mode === "pan")) || pivotShowUntilRef.current > now;
       gizmo.visible = show;
       if (show) {
         gizmo.position.copy(pivotRef.current);
@@ -218,17 +218,49 @@ function SurveyCameraController({
   }, []);
 
   useEffect(() => {
-    const dom = gl.domElement, rc = new THREE.Raycaster(), ndc = new THREE.Vector2(), curHit = new THREE.Vector3(), deltaVec = new THREE.Vector3(), fwd = new THREE.Vector3();
+    const dom = gl.domElement, rc = new THREE.Raycaster(), ndc = new THREE.Vector2(), curHit = new THREE.Vector3(), deltaVec = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
     const getCam = () => (cameraProjection === "orthographic" ? orthoRef.current : perspRef.current);
     const preventAux = (e: MouseEvent) => { if (e.button === 1) e.preventDefault(); };
+
+    const touchMap = new Map<number, { x: number; y: number }>();
+    let lastTouchMid: { x: number; y: number } | null = null;
+    let lastTouchDist = 0;
+    let touchTapDown: { id: number; x: number; y: number; ts: number } | null = null;
+    let lastTouchTap: { x: number; y: number; ts: number } | null = null;
+
+    const getTwoTouchMetrics = () => {
+      const pts = Array.from(touchMap.values());
+      const a = pts[0], b = pts[1];
+      return {
+        mid: { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 },
+        dist: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)),
+      };
+    };
 
     const onPointerDown = (e: PointerEvent) => {
       const vState = useViewerStore.getState(), cam = getCam();
       if (!orbitEnabledRef.current || !cam || vState.activeTool === "lasso" || vState.activeTool === "limit_box") return;
+
+      if (e.pointerType === "touch") {
+        touchMap.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (touchMap.size >= 2) {
+          dragRef.current = null;
+          touchTapDown = null;
+          const m = getTwoTouchMetrics();
+          lastTouchMid = m.mid;
+          lastTouchDist = m.dist;
+          smoothFlyRef.current = null;
+          pivotShowUntilRef.current = performance.now() + 250;
+          return;
+        }
+        touchTapDown = { id: e.pointerId, x: e.clientX, y: e.clientY, ts: performance.now() };
+      }
+
       if (e.button === 1) e.preventDefault();
       const isOrtho = cam instanceof THREE.OrthographicCamera;
       const mode: "orbit" | "look" | "pan" | null =
-        e.button === 0 ? (vState.activeTool !== "orbit" ? null : isOrtho && !e.shiftKey ? "pan" : !isOrtho && vState.navMode === "walk" ? "look" : "orbit")
+        e.pointerType === "touch" ? (vState.activeTool !== "orbit" ? null : isOrtho ? "pan" : vState.navMode === "walk" ? "look" : "orbit")
+        : e.button === 0 ? (vState.activeTool !== "orbit" ? null : isOrtho && !e.shiftKey ? "pan" : !isOrtho && vState.navMode === "walk" ? "look" : "orbit")
         : e.button === 2 ? "pan"
         : e.button === 1 ? (e.shiftKey || vState.activeTool !== "orbit" ? "orbit" : "pan") : null;
       if (!mode) return;
@@ -250,24 +282,73 @@ function SurveyCameraController({
         }
         panPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(fwd, grabPt);
       } else if (mode === "orbit") {
-        const hitPt = pickCloudAtClientXY(e.clientX, e.clientY, cam, dom, 160);
-        if (hitPt) pivotRef.current.set(...hitPt);
-        else {
-          cam.getWorldDirection(fwd);
-          const toP = pivotRef.current.clone().sub(cam.position), dist = toP.length();
-          if (toP.dot(fwd) <= 0.05 || dist < 0.08) pivotRef.current.copy(cam.position).addScaledVector(fwd, Math.max(2.0, dist));
+        cam.getWorldDirection(fwd);
+        const toP = pivotRef.current.clone().sub(cam.position), dist = toP.length();
+        if (toP.dot(fwd) <= 0.05 || dist < 0.08) {
+          const hitPt = pickCloudAtClientXY(e.clientX, e.clientY, cam, dom, 160);
+          if (hitPt) pivotRef.current.set(...hitPt);
+          else pivotRef.current.copy(cam.position).addScaledVector(fwd, Math.max(2.0, dist));
         }
       }
       dragRef.current = { active: true, mode, button: e.button, downX: e.clientX, downY: e.clientY, lastX: e.clientX, lastY: e.clientY, moved: false, panPlane, grabPt };
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      const drag = dragRef.current, cam = getCam();
+      const cam = getCam();
+      if (e.pointerType === "touch" && touchMap.has(e.pointerId)) {
+        touchMap.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (touchMap.size >= 2 && cam) {
+          const { mid, dist } = getTwoTouchMetrics();
+          if (lastTouchMid && lastTouchDist > 0) {
+            const rect = dom.getBoundingClientRect();
+            const dx = mid.x - lastTouchMid.x;
+            const dy = mid.y - lastTouchMid.y;
+            const scale = Math.max(0.5, Math.min(2.0, lastTouchDist / dist));
+            notifyCameraInteraction(160);
+
+            if (rect.height > 0 && (Math.abs(dx) > 0.1 || Math.abs(dy) > 0.1)) {
+              cam.getWorldDirection(fwd);
+              right.setFromMatrixColumn(cam.matrixWorld, 0).normalize();
+              up.setFromMatrixColumn(cam.matrixWorld, 1).normalize();
+              let panScale = 0.01;
+              if (cam instanceof THREE.OrthographicCamera) {
+                panScale = (cam.top - cam.bottom) / Math.max(1, cam.zoom * rect.height);
+              } else {
+                const pDist = Math.max(0.4, cam.position.distanceTo(pivotRef.current));
+                panScale = (2 * pDist * Math.tan(THREE.MathUtils.degToRad(cam.fov * 0.5))) / rect.height;
+              }
+              deltaVec.copy(right).multiplyScalar(-dx * panScale).addScaledVector(up, dy * panScale);
+              cam.position.add(deltaVec);
+              pivotRef.current.add(deltaVec);
+            }
+
+            if (Math.abs(scale - 1.0) > 0.002) {
+              if (cam instanceof THREE.OrthographicCamera) {
+                cam.zoom = Math.max(0.5, Math.min(50000, cam.zoom / scale));
+                cam.updateProjectionMatrix();
+              } else {
+                const pull = cam.position.clone().sub(pivotRef.current);
+                const nextLen = Math.min(maxOrbitDist, Math.max(0.08, pull.length() * scale));
+                cam.position.copy(pivotRef.current).add(pull.normalize().multiplyScalar(nextLen));
+              }
+            }
+            cam.updateMatrixWorld();
+            pivotShowUntilRef.current = performance.now() + 280;
+            savedPosRef.current = [cam.position.x, cam.position.y, cam.position.z];
+            setCurrentCameraPivot([pivotRef.current.x, pivotRef.current.y, pivotRef.current.z]);
+          }
+          lastTouchMid = mid;
+          lastTouchDist = dist;
+          return;
+        }
+      }
+
+      const drag = dragRef.current;
       if (!drag?.active || !cam) return;
       if (!drag.moved) {
         if (Math.hypot(e.clientX - drag.downX, e.clientY - drag.downY) < 3) return;
         drag.moved = true;
-        if (drag.mode === "orbit") pivotShowUntilRef.current = performance.now() + 200;
+        if (drag.mode === "orbit" || drag.mode === "pan") pivotShowUntilRef.current = performance.now() + 200;
       }
       const dx = e.clientX - drag.lastX, dy = e.clientY - drag.lastY;
       drag.lastX = e.clientX; drag.lastY = e.clientY;
@@ -282,6 +363,7 @@ function SurveyCameraController({
         if (rc.ray.intersectPlane(drag.panPlane, curHit)) {
           deltaVec.subVectors(drag.grabPt, curHit);
           cam.position.add(deltaVec); pivotRef.current.add(deltaVec); cam.updateMatrixWorld();
+          pivotShowUntilRef.current = performance.now() + 250;
           savedPosRef.current = [cam.position.x, cam.position.y, cam.position.z];
         }
       } else if (drag.mode === "orbit") {
@@ -298,11 +380,50 @@ function SurveyCameraController({
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      if (e.pointerType === "touch") {
+        touchMap.delete(e.pointerId);
+        if (touchMap.size < 2) {
+          lastTouchMid = null;
+          lastTouchDist = 0;
+        }
+        if (touchTapDown && touchTapDown.id === e.pointerId) {
+          const now = performance.now();
+          const moved = Math.hypot(e.clientX - touchTapDown.x, e.clientY - touchTapDown.y);
+          const held = now - touchTapDown.ts;
+          touchTapDown = null;
+          if (moved <= 14 && held <= 320 && useViewerStore.getState().activeTool === "orbit") {
+            if (lastTouchTap && now - lastTouchTap.ts < 320 && Math.hypot(e.clientX - lastTouchTap.x, e.clientY - lastTouchTap.y) < 28) {
+              lastTouchTap = null;
+              dragRef.current = null;
+              const cam = getCam();
+              if (cam) {
+                const hitPt = pickCloudAtClientXY(e.clientX, e.clientY, cam, dom, 160);
+                if (hitPt) {
+                  useViewerStore.getState().setOrbitPivot(hitPt, 1.0);
+                } else {
+                  const rect = dom.getBoundingClientRect();
+                  if (rect.width > 0 && rect.height > 0) {
+                    ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+                    rc.setFromCamera(ndc, cam);
+                    const planeZ = pivotRef.current.z;
+                    if (rc.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -planeZ), curHit)) {
+                      useViewerStore.getState().setOrbitPivot([curHit.x, curHit.y, planeZ], 1.0);
+                    }
+                  }
+                }
+              }
+              return;
+            }
+            lastTouchTap = { x: e.clientX, y: e.clientY, ts: now };
+          }
+        }
+      }
+
       const drag = dragRef.current;
       if (!drag?.active || e.button !== drag.button) return;
       const { moved: wasMoved, button: btn, mode: wasMode } = drag;
       dragRef.current = null;
-      if (wasMode === "orbit" && wasMoved) pivotShowUntilRef.current = performance.now() + 500;
+      if ((wasMode === "orbit" || wasMode === "pan") && wasMoved) pivotShowUntilRef.current = performance.now() + 500;
       if (btn === 1 && !wasMoved) {
         const cam = getCam(), hitPt = cam ? pickCloudAtClientXY(e.clientX, e.clientY, cam, dom, 160) : null;
         if (cam && hitPt) {
@@ -324,15 +445,29 @@ function SurveyCameraController({
       }
     };
 
+    const onPointerCancel = (e: PointerEvent) => {
+      if (e.pointerType === "touch") {
+        touchMap.delete(e.pointerId);
+        lastTouchMid = null;
+        lastTouchDist = 0;
+        touchTapDown = null;
+      }
+      dragRef.current = null;
+    };
+
     dom.addEventListener("mousedown", preventAux); dom.addEventListener("auxclick", preventAux);
     dom.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("pointermove", onPointerMove); window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
     return () => {
       dom.removeEventListener("mousedown", preventAux); dom.removeEventListener("auxclick", preventAux);
       dom.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("pointermove", onPointerMove); window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerCancel);
     };
-  }, [gl, cameraProjection, orthoRef, perspRef, pivotRef]);
+  }, [gl, cameraProjection, orthoRef, perspRef, pivotRef, maxOrbitDist]);
 
   useEffect(() => {
     const dom = gl.domElement, rc = new THREE.Raycaster(), ndc = new THREE.Vector2(), fwd = new THREE.Vector3();
@@ -481,13 +616,13 @@ function SurveyCameraController({
     if (ray.lengthSq() < 1e-4) ray.set(0.6, -0.6, 0.5);
     const endPos = nextPivot.clone().add(ray.normalize().multiplyScalar(nextDist)), curFwd = new THREE.Vector3();
     cam.getWorldDirection(curFwd);
-    pivotShowUntilRef.current = performance.now() + 900; pivotRef.current.copy(nextPivot);
+    pivotShowUntilRef.current = performance.now() + 1100; pivotRef.current.copy(nextPivot);
     smoothFlyRef.current = {
       startPos: cam.position.clone(), endPos, startQuat: cam.quaternion.clone(),
       endQuat: buildLevelZUpQuaternion(nextPivot.clone().sub(endPos).normalize(), new THREE.Vector3().crossVectors(curFwd, WORLD_UP)),
       endPivot: nextPivot, startZoom: cam instanceof THREE.OrthographicCamera ? cam.zoom : undefined,
       endZoom: cam instanceof THREE.OrthographicCamera && factor !== 1.0 ? Math.max(0.8, Math.min(50000, cam.zoom / factor)) : undefined,
-      startTime: performance.now(), durationMs: 180,
+      startTime: performance.now(), durationMs: 200,
     };
   }, [cameraPivotTarget, cameraProjection, orthoRef, perspRef, pivotRef]);
 
@@ -498,7 +633,7 @@ function SurveyCameraController({
 
   return (
     <group ref={pivotGizmoRef} visible={false}>
-      <mesh renderOrder={999}><octahedronGeometry args={[0.9, 0]} /><meshBasicMaterial color="#22d3ee" wireframe depthTest={false} /></mesh>
+      <mesh renderOrder={999}><octahedronGeometry args={[0.9, 0]} /><meshBasicMaterial color="#EB5E28" wireframe depthTest={false} /></mesh>
       <lineSegments geometry={crosshairGeom} renderOrder={999}><lineBasicMaterial color="#22d3ee" depthTest={false} /></lineSegments>
     </group>
   );
@@ -519,7 +654,7 @@ export default function ViewerCanvas() {
   const gridSize = Math.min(2000, Math.max(120, Math.ceil(cloudDiag / 40) * 40));
 
   return (
-    <div className={`relative h-full w-full bg-black ${activeTool === "orbit" ? "cursor-default" : "cursor-crosshair"}`} onContextMenu={(e) => e.preventDefault()}>
+    <div className={`relative h-full w-full bg-[#0B0E13] ${activeTool === "orbit" ? "cursor-default" : "cursor-crosshair"}`} style={{ touchAction: "none" }} onContextMenu={(e) => e.preventDefault()}>
       <Canvas dpr={[1, 1.25]} gl={{ antialias: false, powerPreference: "high-performance" }}>
         <PerspectiveCamera ref={perspRef} makeDefault={cameraProjection === "perspective"} fov={50} near={0.001} far={farClip} position={[42, -46, 30]} up={[0, 0, 1]} />
         <OrthographicCamera ref={orthoRef} makeDefault={cameraProjection === "orthographic"} near={-farClip} far={farClip} position={[42, -46, 30]} zoom={12} up={[0, 0, 1]} />
