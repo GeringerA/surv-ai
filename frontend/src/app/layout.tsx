@@ -19,14 +19,44 @@ export const viewport: Viewport = {
   themeColor: "#FAF8F4",
 };
 
+const SITE_DESCRIPTION =
+  "surv.ai turns mobile, terrestrial and drone LiDAR into survey-grade 3D CAD — digital terrain models, property monuments, industrial objects, utilities and site linework — checked in section and exported to Civil 3D.";
+
+const SOCIAL_IMAGE = {
+  url: "https://surv.ai/og-card.png",
+  width: 1200,
+  height: 630,
+  alt: "surv.ai interactive 3D LiDAR point cloud with extracted Civil 3D CAD linework",
+  type: "image/png",
+};
+
 export const metadata: Metadata = {
+  metadataBase: new URL("https://surv.ai"),
   title: "surv.ai — LiDAR to Civil 3D linework & surfaces",
-  description:
-    "surv.ai turns mobile, terrestrial and drone LiDAR into survey-grade 3D CAD — digital terrain models, property monuments, industrial objects, utilities and site linework — checked in section and exported to Civil 3D.",
+  description: SITE_DESCRIPTION,
+  alternates: {
+    canonical: "https://surv.ai",
+  },
   openGraph: {
+    type: "website",
+    url: "https://surv.ai",
+    siteName: "surv.ai",
+    locale: "en_US",
+    title: "surv.ai — Point clouds in. Civil 3D linework out.",
+    description: SITE_DESCRIPTION,
+    images: [SOCIAL_IMAGE],
+  },
+  twitter: {
+    card: "summary_large_image",
     title: "surv.ai — Point clouds in. Civil 3D linework out.",
     description:
-      "surv.ai turns mobile, terrestrial and drone LiDAR into survey-grade 3D CAD — digital terrain models, property monuments, industrial objects, utilities and site linework — checked in section and exported to Civil 3D.",
+      "Turn mobile, terrestrial and drone LiDAR into survey-grade DTMs, property monuments, industrial objects, utilities and Civil 3D linework.",
+    images: [
+      {
+        url: "https://surv.ai/og-card.png",
+        alt: SOCIAL_IMAGE.alt,
+      },
+    ],
   },
 };
 
