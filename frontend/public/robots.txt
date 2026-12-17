@@ -1,4 +1,33 @@
 User-agent: *
+Allow: /
+Allow: /og-card.jpg
+Disallow: /demo/
+Disallow: /datasets/
+Disallow: /training/
+Disallow: /models/
+Disallow: /info/
+
+User-agent: Twitterbot
+Allow: /
+Allow: /og-card.jpg
+Disallow: /demo/
+Disallow: /datasets/
+Disallow: /training/
+Disallow: /models/
+Disallow: /info/
+
+User-agent: LinkedInBot
+Allow: /
+Allow: /og-card.jpg
+Disallow: /demo/
+Disallow: /datasets/
+Disallow: /training/
+Disallow: /models/
+Disallow: /info/
+
+User-agent: facebookexternalhit
+Allow: /
+Allow: /og-card.jpg
 Disallow: /demo/
 Disallow: /datasets/
 Disallow: /training/

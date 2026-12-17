@@ -23,11 +23,11 @@ const SITE_DESCRIPTION =
   "surv.ai turns mobile, terrestrial and drone LiDAR into survey-grade 3D CAD — digital terrain models, property monuments, industrial objects, utilities and site linework — checked in section and exported to Civil 3D.";
 
 const SOCIAL_IMAGE = {
-  url: "https://surv.ai/og-card.png",
+  url: "https://surv.ai/og-card.jpg",
   width: 1200,
   height: 630,
   alt: "surv.ai interactive 3D LiDAR point cloud with extracted Civil 3D CAD linework",
-  type: "image/png",
+  type: "image/jpeg",
 };
 
 export const metadata: Metadata = {
@@ -53,7 +53,7 @@ export const metadata: Metadata = {
       "Turn mobile, terrestrial and drone LiDAR into survey-grade DTMs, property monuments, industrial objects, utilities and Civil 3D linework.",
     images: [
       {
-        url: "https://surv.ai/og-card.png",
+        url: "https://surv.ai/og-card.jpg",
         alt: SOCIAL_IMAGE.alt,
       },
     ],

@@ -14,11 +14,11 @@ export const metadata: Metadata = {
       "Inspect 3D LiDAR point clouds, cut true-scale cross sections, snap CAD vertices and export Civil 3D DXF & GeoJSON in the browser.",
     images: [
       {
-        url: "https://surv.ai/og-card.png",
+        url: "https://surv.ai/og-card.jpg",
         width: 1200,
         height: 630,
         alt: "surv.ai interactive 3D LiDAR point cloud with extracted Civil 3D CAD linework",
-        type: "image/png",
+        type: "image/jpeg",
       },
     ],
   },
@@ -29,7 +29,7 @@ export const metadata: Metadata = {
       "Inspect 3D LiDAR point clouds, cut true-scale cross sections and export layered Civil 3D DXF & GeoJSON.",
     images: [
       {
-        url: "https://surv.ai/og-card.png",
+        url: "https://surv.ai/og-card.jpg",
         alt: "surv.ai interactive 3D LiDAR point cloud with extracted Civil 3D CAD linework",
       },
     ],
