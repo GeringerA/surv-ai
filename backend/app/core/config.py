@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
     API_KEY: str = ""
     AUTH_SECRET: str = ""
+    GOOGLE_CLIENT_ID: str = ""
+    GOOGLE_ALLOWED_DOMAINS: str = ""
     ALLOW_MODEL_DOWNLOADS: bool = False
     ALLOW_LOCAL_FILE_IMPORT: bool = False
     LOCAL_IMPORT_ALLOWED_DIR: str = ""

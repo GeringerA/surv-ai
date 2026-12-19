@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { Bot, Check, Eye, EyeOff, Lock, LogOut, Shield, Users, X } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 
+import { GoogleSignInButton } from "@/components/viewer/GoogleSignInButton";
 import {
   PermissionKey,
   ROLE_META,
@@ -44,6 +45,8 @@ export function CollabPresenceBar() {
       authError: s.authError,
       authBusy: s.authBusy,
       token: s.token,
+      googleClientId: s.googleClientId,
+      signInWithGoogleCredential: s.signInWithGoogleCredential,
       teamMembers: s.teamMembers,
       participants: s.participants,
       presenceVisible: s.presenceVisible,
@@ -128,7 +131,16 @@ export function CollabPresenceBar() {
           onClick={() => c.setAccountModalOpen(true)}
           className="flex shrink-0 items-center gap-1.5 rounded-sm border border-[#323238] bg-[#141416] px-2 py-1 font-mono text-[10px] font-semibold text-zinc-200 transition-colors hover:border-[#EB5E28]/70"
         >
-          <Shield className="h-3 w-3" style={{ color: roleMeta.color }} />
+          {c.currentUser.avatar_url ? (
+            <img
+              src={c.currentUser.avatar_url}
+              alt={c.currentUser.display_name}
+              referrerPolicy="no-referrer"
+              className="h-3.5 w-3.5 rounded-full object-cover"
+            />
+          ) : (
+            <Shield className="h-3 w-3" style={{ color: roleMeta.color }} />
+          )}
           <span className="hidden md:inline">{roleMeta.short}</span>
           <span className="hidden text-zinc-500 xl:inline">· Team</span>
         </button>
@@ -179,14 +191,30 @@ export function CollabPresenceBar() {
                   {/* Current User Summary */}
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-[#222225] bg-[#111113] p-3">
                     <div className="flex items-center gap-3">
-                      <div
-                        className="flex h-9 w-9 items-center justify-center rounded-full font-mono text-xs font-bold text-white"
-                        style={{ backgroundColor: roleMeta.color }}
-                      >
-                        {initials(c.currentUser.display_name)}
-                      </div>
+                      {c.currentUser.avatar_url ? (
+                        <img
+                          src={c.currentUser.avatar_url}
+                          alt={c.currentUser.display_name}
+                          referrerPolicy="no-referrer"
+                          className="h-9 w-9 rounded-full border border-[#323238] object-cover"
+                        />
+                      ) : (
+                        <div
+                          className="flex h-9 w-9 items-center justify-center rounded-full font-mono text-xs font-bold text-white"
+                          style={{ backgroundColor: roleMeta.color }}
+                        >
+                          {initials(c.currentUser.display_name)}
+                        </div>
+                      )}
                       <div>
-                        <div className="font-semibold text-zinc-100">{c.currentUser.display_name}</div>
+                        <div className="flex items-center gap-1.5 font-semibold text-zinc-100">
+                          <span>{c.currentUser.display_name}</span>
+                          {c.currentUser.google_linked && (
+                            <span className="rounded bg-emerald-500/15 px-1.5 py-px font-mono text-[9px] font-semibold text-emerald-300">
+                              GOOGLE
+                            </span>
+                          )}
+                        </div>
                         <div className="font-mono text-[10px] text-zinc-400">{c.currentUser.email}</div>
                       </div>
                     </div>
@@ -197,7 +225,7 @@ export function CollabPresenceBar() {
                       >
                         {roleMeta.label}
                       </span>
-                      {c.token && (
+                      {(c.token || c.currentUser.google_linked) && (
                         <button
                           type="button"
                           onClick={c.logout}
@@ -207,6 +235,17 @@ export function CollabPresenceBar() {
                         </button>
                       )}
                     </div>
+                  </div>
+
+                  {/* Google Identity Services (Account Kit / One Tap Button) */}
+                  <div className="space-y-2 rounded-sm border border-[#222225] bg-[#111113] p-3">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+                      Sign in with Google Account
+                    </div>
+                    <GoogleSignInButton
+                      clientId={c.googleClientId}
+                      onCredential={c.signInWithGoogleCredential}
+                    />
                   </div>
 
                   {/* Role Switcher (interactive preview in static demo, disabled if signed into live server non-owner) */}

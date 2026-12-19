@@ -159,6 +159,8 @@ def user_public_dict(user: UserAccount) -> Dict[str, Any]:
         "display_name": user.display_name,
         "global_role": user.global_role,
         "avatar_color": user.avatar_color,
+        "google_linked": bool(user.google_sub),
+        "avatar_url": user.avatar_url,
         "is_active": bool(user.is_active),
         "is_agent": bool(user.is_agent),
         "created_at": user.created_at.isoformat() if user.created_at else None,
@@ -228,6 +230,94 @@ def verify_ws_user(websocket: WebSocket, db: Session) -> Optional[Dict[str, Any]
         "role": user.global_role,
         "is_agent": bool(user.is_agent),
         "color": user.avatar_color,
+    }
+
+
+def verify_google_id_token(credential: str) -> Dict[str, Any]:
+    """Verify a Google Identity Services ID token (JWT) against GOOGLE_CLIENT_ID and optional domain allowlist."""
+    expected_client_id = settings.GOOGLE_CLIENT_ID.strip()
+    if not expected_client_id:
+        raise HTTPException(
+            status_code=503,
+            detail="Google Sign-In is not configured on this server (missing GOOGLE_CLIENT_ID).",
+        )
+    tok = (credential or "").strip()
+    if not tok:
+        raise HTTPException(status_code=401, detail="Missing Google ID token credential.")
+
+    idinfo: Optional[Dict[str, Any]] = None
+    try:
+        from google.auth.transport import requests as google_requests
+        from google.oauth2 import id_token as google_id_token
+
+        idinfo = google_id_token.verify_oauth2_token(
+            tok,
+            google_requests.Request(),
+            expected_client_id,
+        )
+    except ImportError:
+        import httpx
+
+        try:
+            resp = httpx.get(
+                "https://oauth2.googleapis.com/tokeninfo",
+                params={"id_token": tok},
+                timeout=8.0,
+            )
+            if resp.status_code != 200:
+                raise HTTPException(status_code=401, detail="Invalid or expired Google ID token.")
+            idinfo = resp.json()
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Failed to verify Google ID token: {exc}")
+    except ValueError as exc:
+        raise HTTPException(status_code=401, detail=f"Invalid Google ID token: {exc}")
+
+    iss = str(idinfo.get("iss") or "")
+    if iss not in ("accounts.google.com", "https://accounts.google.com"):
+        raise HTTPException(status_code=401, detail="Invalid Google token issuer.")
+
+    aud = str(idinfo.get("aud") or "")
+    if not hmac.compare_digest(aud.encode("utf-8"), expected_client_id.encode("utf-8")):
+        raise HTTPException(status_code=401, detail="Google token audience mismatch.")
+
+    exp_raw = idinfo.get("exp")
+    try:
+        if int(exp_raw) <= int(time.time()):
+            raise HTTPException(status_code=401, detail="Google ID token has expired.")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=401, detail="Google ID token missing valid expiration.")
+
+    email_verified = idinfo.get("email_verified")
+    if not (email_verified is True or str(email_verified).lower() == "true"):
+        raise HTTPException(status_code=401, detail="Google account email must be verified.")
+
+    sub = str(idinfo.get("sub") or "").strip()
+    email = str(idinfo.get("email") or "").strip().lower()
+    if not sub or not email:
+        raise HTTPException(status_code=401, detail="Google token missing subject or email.")
+
+    allowed_domains = [
+        d.strip().lower().lstrip("@")
+        for d in settings.GOOGLE_ALLOWED_DOMAINS.split(",")
+        if d.strip()
+    ]
+    if allowed_domains:
+        domain = email.split("@")[-1]
+        if domain not in allowed_domains:
+            raise HTTPException(
+                status_code=403,
+                detail=f"Google domain '{domain}' is not allowed for this workspace.",
+            )
+
+    return {
+        "sub": sub,
+        "email": email,
+        "name": str(idinfo.get("name") or email.split("@")[0]).strip()[:120],
+        "picture": str(idinfo.get("picture") or "").strip()[:500] or None,
     }
 
 

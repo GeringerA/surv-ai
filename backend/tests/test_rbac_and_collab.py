@@ -150,3 +150,61 @@ def test_ws_presence_two_clients_broadcast() -> None:
                 assert upd["type"] == "presence_update"
                 assert upd["participant"]["cursor_xyz"] == [1.5, 2.5, 0.1]
                 assert upd["participant"]["is_agent"] is True
+
+
+def test_google_auth_endpoint_and_role_preservation(monkeypatch) -> None:
+    from app.api.routes import auth as auth_routes
+    from app.core.config import settings
+    from app.core.database import SessionLocal
+    from app.models.entities import AuditEvent, UserAccount
+
+    with TestClient(app) as client:
+        # Providers endpoint reports status cleanly
+        prov = client.get("/api/auth/providers")
+        assert prov.status_code == 200
+        assert "google_enabled" in prov.json()
+
+        # Fail closed when GOOGLE_CLIENT_ID is unset
+        monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "")
+        r_unconf = client.post("/api/auth/google", json={"credential": "fake.jwt.token.value"})
+        assert r_unconf.status_code == 503
+
+        # With mocked Google ID token verifier, first sign-in creates linked user,
+        # subsequent sign-in preserves an updated RBAC role (e.g. pls_reviewer).
+        suf = uuid.uuid4().hex[:6]
+        fake_sub = f"google-sub-{suf}"
+        fake_email = f"guser-{suf}@surv.ai"
+        fake_pic = "https://lh3.googleusercontent.com/a/default-user"
+
+        monkeypatch.setattr(
+            auth_routes,
+            "verify_google_id_token",
+            lambda cred: {
+                "sub": fake_sub,
+                "email": fake_email,
+                "name": "Google Surveyor",
+                "picture": fake_pic,
+            },
+        )
+        r1 = client.post("/api/auth/google", json={"credential": "valid.mock.google.jwt"})
+        assert r1.status_code == 200, r1.text
+        d1 = r1.json()
+        uid = d1["user"]["id"]
+        assert d1["user"]["google_linked"] is True
+        assert d1["user"]["avatar_url"] == fake_pic
+        assert d1["token"].startswith("surv.")
+
+        with SessionLocal() as db:
+            u = db.query(UserAccount).filter(UserAccount.id == uid).first()
+            u.global_role = "pls_reviewer"
+            db.commit()
+
+        r2 = client.post("/api/auth/google", json={"credential": "valid.mock.google.jwt"})
+        assert r2.status_code == 200
+        assert r2.json()["user"]["global_role"] == "pls_reviewer"
+        assert "approve_geometry" in r2.json()["permissions"]
+
+        with SessionLocal() as db:
+            db.query(AuditEvent).filter(AuditEvent.actor_user_id == uid).delete(synchronize_session=False)
+            db.query(UserAccount).filter(UserAccount.id == uid).delete(synchronize_session=False)
+            db.commit()

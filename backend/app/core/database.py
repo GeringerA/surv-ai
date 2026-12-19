@@ -18,6 +18,7 @@ _SQLITE_MIGRATIONS = {
         ("edit_count", "INTEGER DEFAULT 0"),
     ],
     "point_clouds": [("source_unit", "VARCHAR(16) DEFAULT 'm'"), ("raw_point_count", "INTEGER")],
+    "user_accounts": [("google_sub", "VARCHAR(128)"), ("avatar_url", "VARCHAR(500)")],
 }
 
 

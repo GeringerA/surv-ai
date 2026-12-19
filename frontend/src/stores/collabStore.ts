@@ -65,6 +65,8 @@ export interface AccountUser {
   display_name: string;
   global_role: UserRole;
   avatar_color: string;
+  avatar_url?: string | null;
+  google_linked?: boolean;
   is_active: boolean;
   is_agent: boolean;
 }
@@ -109,6 +111,7 @@ interface CollabState {
   authMode: "live" | "demo";
   authError: string | null;
   authBusy: boolean;
+  googleClientId: string | null;
   teamMembers: AccountUser[];
   accountModalOpen: boolean;
 
@@ -132,6 +135,8 @@ interface CollabState {
   setProposalTrayOpen: (open: boolean) => void;
   setActiveProposalId: (id: string | null) => void;
   setDemoRole: (role: UserRole) => void;
+  fetchAuthProviders: () => Promise<void>;
+  signInWithGoogleCredential: (credential: string) => Promise<boolean>;
   login: (email: string, password: string) => Promise<boolean>;
   register: (email: string, password: string, displayName: string) => Promise<boolean>;
   logout: () => void;
@@ -336,6 +341,19 @@ function persistAuth(token: string | null, user: AccountUser) {
   }
 }
 
+function decodeJwtPayload(jwt: string): Record<string, unknown> | null {
+  try {
+    const parts = jwt.split(".");
+    if (parts.length !== 3) return null;
+    const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+    const json = atob(b64 + pad);
+    return JSON.parse(json) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
 export const useCollabStore = create<CollabState>((set, get) => {
   const initial = loadSavedAuth();
   return {
@@ -344,6 +362,7 @@ export const useCollabStore = create<CollabState>((set, get) => {
     authMode: typeof window !== "undefined" && !shouldUseStaticDemoOnly() ? "live" : "demo",
     authError: null,
     authBusy: false,
+    googleClientId: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || null,
     teamMembers: DEFAULT_TEAM,
     accountModalOpen: false,
 
@@ -364,8 +383,11 @@ export const useCollabStore = create<CollabState>((set, get) => {
 
     setAccountModalOpen: (open) => {
       set({ accountModalOpen: open, authError: null });
-      if (open && !shouldUseStaticDemoOnly() && get().token && get().can("manage_members")) {
-        void get().loadTeamMembers();
+      if (open) {
+        void get().fetchAuthProviders();
+        if (!shouldUseStaticDemoOnly() && get().token && get().can("manage_members")) {
+          void get().loadTeamMembers();
+        }
       }
     },
 
@@ -390,6 +412,71 @@ export const useCollabStore = create<CollabState>((set, get) => {
         teamMembers: s.teamMembers.map((m) => (m.id === updated.id ? updated : m)),
       }));
       useLabelStore.getState().showHistoryToast(`Active role: ${ROLE_META[role].label}`);
+    },
+
+    fetchAuthProviders: async () => {
+      if (shouldUseStaticDemoOnly()) return;
+      try {
+        const res = await fetch(`${API_BASE}/api/auth/providers`);
+        if (!res.ok) return;
+        const data = (await res.json()) as { google_enabled?: boolean; google_client_id?: string | null };
+        if (data.google_client_id && !get().googleClientId) {
+          set({ googleClientId: data.google_client_id });
+        }
+      } catch {
+        // ignore network errors
+      }
+    },
+
+    signInWithGoogleCredential: async (credential) => {
+      set({ authBusy: true, authError: null });
+      if (shouldUseStaticDemoOnly()) {
+        const claims = decodeJwtPayload(credential);
+        if (!claims?.email || !claims?.sub) {
+          set({ authBusy: false, authError: "Could not read Google account profile." });
+          return false;
+        }
+        const role = get().currentUser.global_role;
+        const user: AccountUser = {
+          id: `google-${String(claims.sub)}`,
+          email: String(claims.email),
+          display_name: String(claims.name || String(claims.email).split("@")[0]),
+          global_role: role,
+          avatar_color: ROLE_META[role]?.color || "#EB5E28",
+          avatar_url: typeof claims.picture === "string" ? claims.picture : null,
+          google_linked: true,
+          is_active: true,
+          is_agent: false,
+        };
+        persistAuth(null, user);
+        set((s) => ({
+          currentUser: user,
+          teamMembers: [user, ...s.teamMembers.filter((m) => m.id !== user.id && m.id !== "local-workspace-user")],
+          authBusy: false,
+          authError: null,
+        }));
+        useLabelStore.getState().showHistoryToast(`Signed in with Google: ${user.display_name}`);
+        return true;
+      }
+      try {
+        const res = await fetch(`${API_BASE}/api/auth/google`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ credential }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data?.detail || "Google sign-in failed.");
+        persistAuth(data.token, data.user);
+        set({ token: data.token, currentUser: data.user, authMode: "live", authBusy: false, authError: null });
+        if ((ROLE_PERMISSIONS[data.user.global_role as UserRole] || []).includes("manage_members")) {
+          void get().loadTeamMembers();
+        }
+        useLabelStore.getState().showHistoryToast(`Signed in with Google: ${data.user.display_name}`);
+        return true;
+      } catch (e) {
+        set({ authBusy: false, authError: (e as Error).message });
+        return false;
+      }
     },
 
     login: async (email, password) => {

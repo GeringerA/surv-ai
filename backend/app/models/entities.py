@@ -162,6 +162,8 @@ class UserAccount(Base):
     password_hash = Column(String(255), nullable=False)
     global_role = Column(String(32), nullable=False, default="drafter")
     avatar_color = Column(String(16), nullable=False, default="#38bdf8")
+    google_sub = Column(String(128), unique=True, index=True, nullable=True)
+    avatar_url = Column(String(500), nullable=True)
     is_active = Column(Boolean, nullable=False, default=True)
     is_agent = Column(Boolean, nullable=False, default=False)
     created_at = _ts()

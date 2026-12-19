@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import secrets
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -21,8 +22,10 @@ from app.core.auth import (
     record_audit,
     require_permission,
     user_public_dict,
+    verify_google_id_token,
     verify_password,
 )
+from app.core.config import settings
 from app.core.database import get_db
 from app.models.entities import AuditEvent, Project, ProjectMembership, UserAccount
 
@@ -38,6 +41,10 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: str = Field(..., min_length=4, max_length=255)
     password: str = Field(..., min_length=1, max_length=200)
+
+
+class GoogleAuthRequest(BaseModel):
+    credential: str = Field(..., min_length=10, max_length=4096)
 
 
 class UpdateRoleRequest(BaseModel):
@@ -110,6 +117,71 @@ def login_account(body: LoginRequest, db: Session = Depends(get_db)) -> Dict[str
         action="account.login",
         resource_type="user_account",
         resource_id=user.id,
+    )
+    db.commit()
+    db.refresh(user)
+    token = create_session_token(user)
+    return {
+        "token": token,
+        "user": user_public_dict(user),
+        "permissions": permissions_for_role(user.global_role),
+    }
+
+
+@router.get("/api/auth/providers")
+def get_auth_providers() -> Dict[str, Any]:
+    cid = settings.GOOGLE_CLIENT_ID.strip()
+    return {
+        "google_enabled": bool(cid),
+        "google_client_id": cid or None,
+    }
+
+
+@router.post("/api/auth/google")
+def google_sign_in(body: GoogleAuthRequest, db: Session = Depends(get_db)) -> Dict[str, Any]:
+    claims = verify_google_id_token(body.credential)
+    sub = claims["sub"]
+    email = claims["email"]
+    name = claims["name"]
+    picture = claims["picture"]
+
+    user = db.query(UserAccount).filter(UserAccount.google_sub == sub).first()
+    if user is None:
+        user = db.query(UserAccount).filter(UserAccount.email == email).first()
+
+    if user is not None:
+        if not user.is_active:
+            raise HTTPException(status_code=403, detail="This account is deactivated.")
+        if not user.google_sub:
+            user.google_sub = sub
+        if picture:
+            user.avatar_url = picture
+        user.last_seen_at = datetime.now(timezone.utc)
+    else:
+        human_count = db.query(UserAccount).filter(UserAccount.is_agent.is_(False)).count()
+        assigned_role = "owner" if human_count == 0 else "drafter"
+        user = UserAccount(
+            email=email,
+            display_name=name,
+            password_hash=hash_password(secrets.token_urlsafe(32)),
+            global_role=assigned_role,
+            avatar_color=ROLE_COLORS.get(assigned_role, "#38bdf8"),
+            google_sub=sub,
+            avatar_url=picture,
+            is_active=True,
+            is_agent=False,
+            last_seen_at=datetime.now(timezone.utc),
+        )
+        db.add(user)
+
+    db.flush()
+    record_audit(
+        db,
+        actor=user,
+        action="account.google_login",
+        resource_type="user_account",
+        resource_id=user.id,
+        details={"email": user.email, "role": user.global_role},
     )
     db.commit()
     db.refresh(user)

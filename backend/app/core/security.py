@@ -68,7 +68,7 @@ class SlidingWindowRateLimiter:
 rate_limiter = SlidingWindowRateLimiter(window_seconds=60)
 
 
-_PUBLIC_AUTH_PATHS = frozenset({"/api/auth/login", "/api/auth/register"})
+_PUBLIC_AUTH_PATHS = frozenset({"/api/auth/login", "/api/auth/register", "/api/auth/google", "/api/auth/providers"})
 
 
 async def api_key_middleware(request: Request, call_next: Callable) -> Response:
