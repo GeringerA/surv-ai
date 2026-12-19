@@ -152,3 +152,57 @@ class CustomClass(Base):
     cad_layer = Column(String(64), nullable=False, default="V-CUST-CLSS")
     shortcut = Column(String(8), nullable=False, default="")
     created_at = _ts()
+
+
+class UserAccount(Base):
+    __tablename__ = "user_accounts"
+    id = _pk()
+    email = Column(String(255), unique=True, index=True, nullable=False)
+    display_name = Column(String(120), nullable=False)
+    password_hash = Column(String(255), nullable=False)
+    global_role = Column(String(32), nullable=False, default="drafter")
+    avatar_color = Column(String(16), nullable=False, default="#38bdf8")
+    is_active = Column(Boolean, nullable=False, default=True)
+    is_agent = Column(Boolean, nullable=False, default=False)
+    created_at = _ts()
+    last_seen_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class ProjectMembership(Base):
+    __tablename__ = "project_memberships"
+    id = _pk()
+    project_id = _fk("projects.id")
+    user_id = _fk("user_accounts.id")
+    role = Column(String(32), nullable=False, default="drafter")
+    created_at = _ts()
+
+
+class AgentProposal(Base):
+    __tablename__ = "agent_proposals"
+    id = _pk()
+    point_cloud_id = _fk("point_clouds.id")
+    agent_user_id = Column(String(64), nullable=False, default="gen9-paint-agent")
+    target_geometry_id = Column(String(64), nullable=True)
+    proposal_type = Column(String(48), nullable=False, default="cnn_adjustment")
+    feature_type = Column(String(64), nullable=False)
+    label = Column(String(120), nullable=False)
+    proposed_geometry = Column(JSON, nullable=False)
+    confidence = Column(Float, nullable=False, default=0.85)
+    rationale = Column(Text, default="")
+    status = Column(String(24), nullable=False, default="pending")
+    reviewed_by_user_id = Column(String(64), nullable=True)
+    created_at = _ts()
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class AuditEvent(Base):
+    __tablename__ = "audit_events"
+    id = _pk()
+    project_id = Column(String(36), nullable=True, index=True)
+    actor_user_id = Column(String(64), nullable=False)
+    actor_role = Column(String(32), nullable=False)
+    action = Column(String(80), nullable=False)
+    resource_type = Column(String(48), nullable=False)
+    resource_id = Column(String(64), nullable=True)
+    details = Column(JSON, default=dict)
+    created_at = _ts()

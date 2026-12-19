@@ -9,10 +9,12 @@ import { useShallow } from "zustand/react/shallow";
 import { GeometryOverlay } from "@/components/canvas/GeometryOverlay";
 import { LimitBoxLayer } from "@/components/canvas/LimitBoxLayer";
 import { PointCloudMesh } from "@/components/canvas/PointCloudMesh";
+import { PresenceLayer } from "@/components/canvas/PresenceLayer";
 import { ScanPlaneFX } from "@/components/canvas/ScanPlaneFX";
 import { SurfaceMeshLayer } from "@/components/canvas/SurfaceMeshLayer";
 import { notifyCameraInteraction, setCurrentCameraPivot } from "@/lib/cameraPerf";
 import { Vec3 } from "@/lib/spatial";
+import { useCollabStore } from "@/stores/collabStore";
 import { useViewerStore } from "@/stores/viewerStore";
 
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
@@ -148,6 +150,20 @@ function SurveyCameraController({
         savedPosRef.current = [camera.position.x, camera.position.y, camera.position.z];
         smoothFlyRef.current = null;
       }
+    } else {
+      const cs = useCollabStore.getState();
+      if (cs.followingId) {
+        const peer = cs.participants.find((p) => p.session_id === cs.followingId);
+        if (peer?.camera_pos && peer?.camera_target) {
+          const tgtPos = new THREE.Vector3(...peer.camera_pos);
+          const tgtPivot = new THREE.Vector3(...peer.camera_target);
+          camera.position.lerp(tgtPos, 0.12);
+          pivotRef.current.lerp(tgtPivot, 0.12);
+          orientCameraToPivot(camera, pivotRef.current);
+          savedPosRef.current = [camera.position.x, camera.position.y, camera.position.z];
+          notifyCameraInteraction(100);
+        }
+      }
     }
 
     if (keysHeldRef.current.size > 0) {
@@ -157,6 +173,7 @@ function SurveyCameraController({
       const elevIn = (k.has("q") ? 1 : 0) - (k.has("z") ? 1 : 0);
       if (fwdIn || strafeIn || elevIn) {
         smoothFlyRef.current = null;
+        if (useCollabStore.getState().followingId) useCollabStore.getState().setFollowingId(null);
         const dt = Math.min(0.05, Math.max(0.001, delta));
         const speedMult = modHeldRef.current.shift ? 3.0 : modHeldRef.current.alt ? 0.2 : 1.0;
         const speed = Math.max(0.008, camera.position.distanceTo(pivotRef.current) * 0.9) * speedMult * dt;
@@ -194,7 +211,14 @@ function SurveyCameraController({
     if (now - lastTime.current >= 500) {
       savedPosRef.current = [camera.position.x, camera.position.y, camera.position.z];
       setCurrentCameraPivot([pivotRef.current.x, pivotRef.current.y, pivotRef.current.z]);
-      useViewerStore.getState().setFps(Math.round((frameCount.current * 1000) / (now - lastTime.current)));
+      const vsNow = useViewerStore.getState();
+      vsNow.setFps(Math.round((frameCount.current * 1000) / (now - lastTime.current)));
+      useCollabStore.getState().publishLocalPresence({
+        cursor_xyz: vsNow.cursorWorldPos,
+        camera_pos: [camera.position.x, camera.position.y, camera.position.z],
+        camera_target: [pivotRef.current.x, pivotRef.current.y, pivotRef.current.z],
+        active_tool: vsNow.activeTool,
+      });
       frameCount.current = 0; lastTime.current = now;
     }
   });
@@ -348,6 +372,7 @@ function SurveyCameraController({
       if (!drag.moved) {
         if (Math.hypot(e.clientX - drag.downX, e.clientY - drag.downY) < 3) return;
         drag.moved = true;
+        if (useCollabStore.getState().followingId) useCollabStore.getState().setFollowingId(null);
         if (drag.mode === "orbit" || drag.mode === "pan") pivotShowUntilRef.current = performance.now() + 200;
       }
       const dx = e.clientX - drag.lastX, dy = e.clientY - drag.lastY;
@@ -669,6 +694,7 @@ export default function ViewerCanvas() {
         <PointCloudMesh setOrbitEnabled={setOrbitEnabled} />
         <SurfaceMeshLayer />
         <GeometryOverlay setOrbitEnabled={setOrbitEnabled} />
+        <PresenceLayer />
         <LimitBoxLayer />
         <ScanPlaneFX />
 

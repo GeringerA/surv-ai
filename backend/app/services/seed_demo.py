@@ -7,8 +7,9 @@ import uuid
 import numpy as np
 from sqlalchemy.orm import Session
 
+from app.core.auth import ROLE_COLORS, hash_password
 from app.core.config import settings
-from app.models.entities import Annotator, Dataset, PointCloud, PointLabelLayer, Project
+from app.models.entities import Annotator, Dataset, PointCloud, PointLabelLayer, Project, UserAccount
 from app.services.pointcloud_io import compute_class_counts, save_label_array, save_npz_cache
 from app.services.seed_gen8_gx1 import seed_gen8_gx1_project
 from app.services.synthetic_lidar import generate_civil_corridor, write_las_file
@@ -60,6 +61,18 @@ def seed_initial_data(db: Session) -> None:
     ):
         if not db.query(Annotator).filter(Annotator.id == aid).first():
             db.add(Annotator(id=aid, name=name, role=role, color=color))
+    # Seed AI labeling agent account idempotently (human owner is assigned to the first registered user)
+    if not db.query(UserAccount).filter(UserAccount.email == "gen9-agent@surv.ai").first():
+        db.add(UserAccount(
+            id="gen9-paint-agent",
+            email="gen9-agent@surv.ai",
+            display_name="Gen-9 Agent",
+            password_hash=hash_password("agent-service-disabled-login"),
+            global_role="agent",
+            avatar_color=ROLE_COLORS["agent"],
+            is_active=True,
+            is_agent=True,
+        ))
     db.commit()
     seed_gen8_gx1_project(db)
     if db.query(Project).count() > 1:

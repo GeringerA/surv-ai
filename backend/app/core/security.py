@@ -68,10 +68,13 @@ class SlidingWindowRateLimiter:
 rate_limiter = SlidingWindowRateLimiter(window_seconds=60)
 
 
+_PUBLIC_AUTH_PATHS = frozenset({"/api/auth/login", "/api/auth/register"})
+
+
 async def api_key_middleware(request: Request, call_next: Callable) -> Response:
-    """Enforce API key auth on /api/* endpoints when API_KEY is set or in production mode."""
+    """Enforce API key or valid signed session Bearer auth on /api/* endpoints when configured or in production."""
     path = request.url.path
-    if request.method == "OPTIONS" or not path.startswith("/api") or path == "/api/health":
+    if request.method == "OPTIONS" or not path.startswith("/api") or path == "/api/health" or path in _PUBLIC_AUTH_PATHS:
         return await call_next(request)
 
     expected = settings.API_KEY.strip()
@@ -80,8 +83,13 @@ async def api_key_middleware(request: Request, call_next: Callable) -> Response:
 
     if expected:
         provided = extract_api_key(request.headers)
-        if not _is_valid_key(provided, expected):
-            return JSONResponse(status_code=401, content={"detail": "Invalid or missing API key."})
+        if _is_valid_key(provided, expected):
+            return await call_next(request)
+        if provided.startswith("surv."):
+            from app.core.auth import verify_session_token
+            if verify_session_token(provided) is not None:
+                return await call_next(request)
+        return JSONResponse(status_code=401, content={"detail": "Invalid or missing API key."})
 
     return await call_next(request)
 

@@ -6,7 +6,7 @@ import threading
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import annotations, datasets, health, inference, pointclouds, projects, training
+from app.api.routes import annotations, auth, collab, datasets, health, inference, pointclouds, projects, training
 from app.core.config import settings
 from app.core.database import SessionLocal, init_db
 from app.core.security import api_key_middleware, rate_limit_middleware, security_headers_middleware
@@ -41,5 +41,5 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-API-Key"],
 )
-for mod in (health, projects, pointclouds, annotations, datasets, training, inference):
+for mod in (health, auth, collab, projects, pointclouds, annotations, datasets, training, inference):
     app.include_router(mod.router)

@@ -10,9 +10,12 @@ import { useShallow } from "zustand/react/shallow";
 import { PillGroup } from "@/components/ui/Mini";
 import { openProfileForGeometry } from "@/lib/geometryUtils";
 import { cn } from "@/lib/utils";
+import { useCollabStore } from "@/stores/collabStore";
 import { useDemoCadStore } from "@/stores/demoCadStore";
 import { useLabelStore } from "@/stores/labelStore";
 import { ActiveTool, CameraPreset, CloudDisplayMode, useViewerStore } from "@/stores/viewerStore";
+
+const READ_ONLY_TOOLS = new Set<ActiveTool>(["orbit", "measure"]);
 
 const TOOLS: { id: ActiveTool; label: string; shortcut: string; Icon: React.ComponentType<{ className?: string }> }[] = [
   { id: "orbit", label: "Select", shortcut: "V", Icon: MousePointer2 },
@@ -67,6 +70,7 @@ export function FloatingToolbar() {
     demoMode: s.demoMode, demoTileId: s.demoTileId, switchDemoTile: s.switchDemoTile,
     cadLineScale: s.cadLineScale, setCadLineScale: s.setCadLineScale,
   })));
+  const canEdit = useCollabStore((s) => s.can("edit_geometry"));
 
   const nextLineScale = d.cadLineScale < 1.3 ? 1.45 : d.cadLineScale < 1.8 ? 2.0 : 1.0;
   const lineScaleLabel = d.cadLineScale < 1.15 ? "1x" : d.cadLineScale < 1.7 ? "1.4x" : "2x";
@@ -78,26 +82,33 @@ export function FloatingToolbar() {
   return (
     <div className="no-scrollbar flex min-h-10 shrink-0 flex-nowrap items-center justify-between gap-x-2 gap-y-1 overflow-x-auto border-b border-[#222225] bg-[#0a0a0a] px-2.5 py-1 sm:flex-wrap sm:px-3">
       <div className="flex shrink-0 items-center gap-1">
-        {TOOLS.map(({ id, label, shortcut, Icon }) => (
+        {TOOLS.map(({ id, label, shortcut, Icon }) => {
+          const lockedByRole = !canEdit && !READ_ONLY_TOOLS.has(id);
+          return (
           <button
             key={id}
             onClick={() => {
+              if (lockedByRole) {
+                useLabelStore.getState().showHistoryToast("Read-only role (Viewer) — switch role to edit");
+                return;
+              }
               v.setActiveTool(id);
               if (id === "measure") v.clearMeasurePoints();
               if (id === "line_extend" || id === "multiline_extend") {
                 useLabelStore.getState().initExtendFromSelection(id === "multiline_extend");
               }
             }}
-            title={`${label} [${shortcut}]`}
+            title={lockedByRole ? `${label} (read-only role)` : `${label} [${shortcut}]`}
             className={cn(
               "flex h-7 items-center gap-1.5 rounded-sm px-2 text-xs font-medium transition-colors",
-              v.activeTool === id ? "bg-[#EB5E28] text-white" : "text-zinc-400 hover:bg-[#18181b] hover:text-zinc-100"
+              lockedByRole ? "cursor-not-allowed opacity-35 text-zinc-500" : v.activeTool === id ? "bg-[#EB5E28] text-white" : "text-zinc-400 hover:bg-[#18181b] hover:text-zinc-100"
             )}
           >
             <Icon className="h-3.5 w-3.5" />
             <span className="hidden xl:inline">{label}</span>
           </button>
-        ))}
+          );
+        })}
 
         <div className="mx-1.5 h-4 w-px bg-[#222225]" />
         <button onClick={() => void l.undo()} disabled={l.undoCount === 0 && !(isDrawing && l.draftCount > 0)} title="Undo (Ctrl+Z)" className="flex h-7 w-7 items-center justify-center rounded-sm text-zinc-400 hover:bg-[#18181b] hover:text-zinc-100 disabled:opacity-30">

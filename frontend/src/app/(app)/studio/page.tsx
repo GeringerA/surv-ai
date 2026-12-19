@@ -10,6 +10,8 @@ import { SurvLogoMark } from "@/components/brand/SurvLogoMark";
 import { ClassPalette } from "@/components/labeling/ClassPalette";
 import { LassoOverlay } from "@/components/labeling/LassoOverlay";
 import { PillGroup } from "@/components/ui/Mini";
+import { CollabPresenceBar } from "@/components/viewer/CollabPresenceBar";
+import { CollabViewportOverlay } from "@/components/viewer/CollabViewportOverlay";
 import { FloatingToolbar } from "@/components/viewer/FloatingToolbar";
 import { InspectHud } from "@/components/viewer/InspectHud";
 import { LimitBoxHud } from "@/components/viewer/LimitBoxHud";
@@ -24,6 +26,7 @@ import { findClassDef } from "@/lib/classes";
 import { focusOnGeometry } from "@/lib/geometryUtils";
 import { formatLength, SURVEY_UNIT_ORDER, SurveyUnit, UNIT_META } from "@/lib/units";
 import { formatNumber } from "@/lib/utils";
+import { useCollabStore } from "@/stores/collabStore";
 import { useLabelStore } from "@/stores/labelStore";
 import { ActiveTool, useViewerStore } from "@/stores/viewerStore";
 
@@ -114,9 +117,15 @@ export default function StudioPage() {
   const pcId = v.activePointCloud?.id;
   useEffect(() => {
     if (!pcId) return;
-    void l.loadGeometries(pcId);
+    void (async () => {
+      await l.loadGeometries(pcId);
+      useCollabStore.getState().connectRoom(pcId, useLabelStore.getState().geometries);
+    })();
     void l.loadConsensus(pcId);
     void l.loadHitlSummary(pcId);
+    return () => {
+      useCollabStore.getState().disconnectRoom();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pcId]);
 
@@ -156,6 +165,10 @@ export default function StudioPage() {
       if (e.key === "F3") { e.preventDefault(); return vs.toggleOsnapEnabled(); }
       if (key in TOOL_KEYS) {
         const nextTool = TOOL_KEYS[key];
+        if (nextTool !== "orbit" && nextTool !== "measure" && !useCollabStore.getState().can("edit_geometry")) {
+          ls.showHistoryToast("Read-only role (Viewer) — switch role to edit");
+          return;
+        }
         vs.setActiveTool(nextTool);
         if (nextTool === "line_extend" || nextTool === "multiline_extend") {
           ls.initExtendFromSelection(nextTool === "multiline_extend");
@@ -279,6 +292,7 @@ export default function StudioPage() {
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2">
+          <CollabPresenceBar />
           <div className="flex items-center gap-1.5 lg:hidden">
             <button
               type="button"
@@ -348,6 +362,7 @@ export default function StudioPage() {
         </div>
         <div className="relative flex-1 overflow-hidden bg-[#0B0E13]">
           <ViewerCanvas />
+          <CollabViewportOverlay />
           <LassoOverlay />
           <LimitBoxHud />
           <MagicHud />

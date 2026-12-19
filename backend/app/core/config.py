@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = f"sqlite:///{(BACKEND_ROOT / 'data' / 'survai.db').as_posix()}"
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
     API_KEY: str = ""
+    AUTH_SECRET: str = ""
     ALLOW_MODEL_DOWNLOADS: bool = False
     ALLOW_LOCAL_FILE_IMPORT: bool = False
     LOCAL_IMPORT_ALLOWED_DIR: str = ""
