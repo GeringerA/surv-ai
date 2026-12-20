@@ -115,6 +115,13 @@ interface CollabState {
   teamMembers: AccountUser[];
   accountModalOpen: boolean;
 
+  // SaaS workspace onboarding
+  workspaceName: string;
+  hasSignedUp: boolean;
+  signupModalOpen: boolean;
+  signupModalMode: "signup" | "login";
+  welcomeBannerText: string | null;
+
   // Multiplayer presence
   connectedPointCloudId: string | null;
   wsConnected: boolean;
@@ -130,6 +137,17 @@ interface CollabState {
   // Actions
   can: (perm: PermissionKey) => boolean;
   setAccountModalOpen: (open: boolean) => void;
+  openSignupModal: (mode?: "signup" | "login") => void;
+  closeSignupModal: () => void;
+  dismissWelcomeBanner: () => void;
+  completeWorkspaceSignup: (opts: {
+    email: string;
+    displayName: string;
+    workspaceName?: string;
+    role?: UserRole;
+    password?: string;
+    mode?: "signup" | "login";
+  }) => Promise<boolean>;
   togglePresenceVisible: () => void;
   setFollowingId: (sessionId: string | null) => void;
   setProposalTrayOpen: (open: boolean) => void;
@@ -354,8 +372,63 @@ function decodeJwtPayload(jwt: string): Record<string, unknown> | null {
   }
 }
 
+const GENERIC_EMAIL_DOMAINS = new Set([
+  "gmail.com",
+  "googlemail.com",
+  "outlook.com",
+  "hotmail.com",
+  "yahoo.com",
+  "icloud.com",
+  "proton.me",
+  "protonmail.com",
+  "me.com",
+  "live.com",
+  "aol.com",
+]);
+
+export function deriveWorkspaceName(email: string, displayName: string): string {
+  const domain = email.split("@")[1]?.toLowerCase().trim() || "";
+  if (domain && !GENERIC_EMAIL_DOMAINS.has(domain)) {
+    const stem = domain.split(".")[0].replace(/[-_]+/g, " ").trim();
+    if (stem.length >= 2) {
+      const titled = stem
+        .split(/\s+/)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(" ");
+      return `${titled} Workspace`;
+    }
+  }
+  const first = displayName.trim().split(/\s+/)[0] || "Survey";
+  return `${first}'s Workspace`;
+}
+
+function loadSavedWorkspace(): { workspaceName: string; hasSignedUp: boolean } {
+  if (typeof window === "undefined") return { workspaceName: "Guest Sandbox", hasSignedUp: false };
+  try {
+    const raw = window.localStorage.getItem("survai_workspace_v1");
+    if (!raw) return { workspaceName: "Guest Sandbox", hasSignedUp: false };
+    const parsed = JSON.parse(raw) as { workspaceName?: string; hasSignedUp?: boolean };
+    if (parsed?.workspaceName) {
+      return { workspaceName: parsed.workspaceName, hasSignedUp: Boolean(parsed.hasSignedUp) };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return { workspaceName: "Guest Sandbox", hasSignedUp: false };
+}
+
+function persistWorkspace(workspaceName: string, hasSignedUp: boolean) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem("survai_workspace_v1", JSON.stringify({ workspaceName, hasSignedUp }));
+  } catch {
+    // ignore
+  }
+}
+
 export const useCollabStore = create<CollabState>((set, get) => {
   const initial = loadSavedAuth();
+  const initialWs = loadSavedWorkspace();
   return {
     token: initial.token,
     currentUser: initial.user,
@@ -365,6 +438,12 @@ export const useCollabStore = create<CollabState>((set, get) => {
     googleClientId: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || null,
     teamMembers: DEFAULT_TEAM,
     accountModalOpen: false,
+
+    workspaceName: initialWs.workspaceName,
+    hasSignedUp: initialWs.hasSignedUp,
+    signupModalOpen: false,
+    signupModalMode: "signup",
+    welcomeBannerText: null,
 
     connectedPointCloudId: null,
     wsConnected: false,
@@ -389,6 +468,66 @@ export const useCollabStore = create<CollabState>((set, get) => {
           void get().loadTeamMembers();
         }
       }
+    },
+
+    openSignupModal: (mode = "signup") => {
+      set({ signupModalOpen: true, signupModalMode: mode, authError: null });
+      void get().fetchAuthProviders();
+    },
+
+    closeSignupModal: () => set({ signupModalOpen: false, authError: null }),
+
+    dismissWelcomeBanner: () => set({ welcomeBannerText: null }),
+
+    completeWorkspaceSignup: async ({ email, displayName, workspaceName, role = "owner", password, mode = "signup" }) => {
+      const cleanEmail = email.trim().toLowerCase();
+      const cleanName = (displayName.trim() || cleanEmail.split("@")[0] || "Survey Lead").slice(0, 64);
+      if (!cleanEmail || !cleanEmail.includes("@")) {
+        set({ authError: "Enter a valid work email address." });
+        return false;
+      }
+      const nextWs = (workspaceName?.trim() || deriveWorkspaceName(cleanEmail, cleanName)).slice(0, 64);
+
+      if (!shouldUseStaticDemoOnly() && password) {
+        const ok =
+          mode === "login"
+            ? await get().login(cleanEmail, password)
+            : await get().register(cleanEmail, password, cleanName);
+        if (!ok) return false;
+        persistWorkspace(nextWs, true);
+        set({
+          workspaceName: nextWs,
+          hasSignedUp: true,
+          signupModalOpen: false,
+          welcomeBannerText: `${nextWs} ready · Signalized Intersection loaded`,
+        });
+        return true;
+      }
+
+      const safeRole: UserRole = role === "agent" ? "owner" : role;
+      const user: AccountUser = {
+        id: `ws-${cleanEmail.replace(/[^a-z0-9]/g, "-")}`,
+        email: cleanEmail,
+        display_name: cleanName,
+        global_role: safeRole,
+        avatar_color: ROLE_META[safeRole]?.color || "#EB5E28",
+        is_active: true,
+        is_agent: false,
+      };
+      persistAuth(null, user);
+      persistWorkspace(nextWs, true);
+      set((s) => ({
+        currentUser: user,
+        teamMembers: [user, ...s.teamMembers.filter((m) => m.id !== user.id && m.id !== "local-workspace-user")],
+        workspaceName: nextWs,
+        hasSignedUp: true,
+        signupModalOpen: false,
+        authBusy: false,
+        authError: null,
+        welcomeBannerText: `${nextWs} ready · Signalized Intersection loaded`,
+      }));
+      useLabelStore.getState().showHistoryToast(`${nextWs} ready`);
+      return true;
     },
 
     togglePresenceVisible: () => set((s) => ({ presenceVisible: !s.presenceVisible })),
@@ -449,11 +588,18 @@ export const useCollabStore = create<CollabState>((set, get) => {
           is_agent: false,
         };
         persistAuth(null, user);
+        const curWs = get().workspaceName;
+        const nextWs = curWs && curWs !== "Guest Sandbox" ? curWs : deriveWorkspaceName(user.email, user.display_name);
+        persistWorkspace(nextWs, true);
         set((s) => ({
           currentUser: user,
           teamMembers: [user, ...s.teamMembers.filter((m) => m.id !== user.id && m.id !== "local-workspace-user")],
+          workspaceName: nextWs,
+          hasSignedUp: true,
+          signupModalOpen: false,
           authBusy: false,
           authError: null,
+          welcomeBannerText: `${nextWs} ready · Signalized Intersection loaded`,
         }));
         useLabelStore.getState().showHistoryToast(`Signed in with Google: ${user.display_name}`);
         return true;
@@ -467,7 +613,20 @@ export const useCollabStore = create<CollabState>((set, get) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data?.detail || "Google sign-in failed.");
         persistAuth(data.token, data.user);
-        set({ token: data.token, currentUser: data.user, authMode: "live", authBusy: false, authError: null });
+        const curWs = get().workspaceName;
+        const nextWs = curWs && curWs !== "Guest Sandbox" ? curWs : deriveWorkspaceName(data.user.email, data.user.display_name);
+        persistWorkspace(nextWs, true);
+        set({
+          token: data.token,
+          currentUser: data.user,
+          authMode: "live",
+          workspaceName: nextWs,
+          hasSignedUp: true,
+          signupModalOpen: false,
+          authBusy: false,
+          authError: null,
+          welcomeBannerText: `${nextWs} ready · Signalized Intersection loaded`,
+        });
         if ((ROLE_PERMISSIONS[data.user.global_role as UserRole] || []).includes("manage_members")) {
           void get().loadTeamMembers();
         }
@@ -494,7 +653,20 @@ export const useCollabStore = create<CollabState>((set, get) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data?.detail || "Sign-in failed.");
         persistAuth(data.token, data.user);
-        set({ token: data.token, currentUser: data.user, authMode: "live", authBusy: false, authError: null });
+        const curWs = get().workspaceName;
+        const nextWs = curWs && curWs !== "Guest Sandbox" ? curWs : deriveWorkspaceName(data.user.email, data.user.display_name);
+        persistWorkspace(nextWs, true);
+        set({
+          token: data.token,
+          currentUser: data.user,
+          authMode: "live",
+          workspaceName: nextWs,
+          hasSignedUp: true,
+          signupModalOpen: false,
+          authBusy: false,
+          authError: null,
+          welcomeBannerText: `${nextWs} ready · Signalized Intersection loaded`,
+        });
         if ((ROLE_PERMISSIONS[data.user.global_role as UserRole] || []).includes("manage_members")) {
           void get().loadTeamMembers();
         }
@@ -520,7 +692,20 @@ export const useCollabStore = create<CollabState>((set, get) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data?.detail || "Registration failed.");
         persistAuth(data.token, data.user);
-        set({ token: data.token, currentUser: data.user, authMode: "live", authBusy: false, authError: null });
+        const curWs = get().workspaceName;
+        const nextWs = curWs && curWs !== "Guest Sandbox" ? curWs : deriveWorkspaceName(data.user.email, data.user.display_name);
+        persistWorkspace(nextWs, true);
+        set({
+          token: data.token,
+          currentUser: data.user,
+          authMode: "live",
+          workspaceName: nextWs,
+          hasSignedUp: true,
+          signupModalOpen: false,
+          authBusy: false,
+          authError: null,
+          welcomeBannerText: `${nextWs} ready · Signalized Intersection loaded`,
+        });
         return true;
       } catch (e) {
         set({ authBusy: false, authError: (e as Error).message });
@@ -529,8 +714,18 @@ export const useCollabStore = create<CollabState>((set, get) => {
     },
 
     logout: () => {
-      if (typeof window !== "undefined") window.localStorage.removeItem("survai_auth_v1");
-      set({ token: null, currentUser: DEFAULT_DEMO_USER, authError: null });
+      if (typeof window !== "undefined") {
+        window.localStorage.removeItem("survai_auth_v1");
+        window.localStorage.removeItem("survai_workspace_v1");
+      }
+      set({
+        token: null,
+        currentUser: DEFAULT_DEMO_USER,
+        workspaceName: "Guest Sandbox",
+        hasSignedUp: false,
+        welcomeBannerText: null,
+        authError: null,
+      });
     },
 
     loadTeamMembers: async () => {

@@ -655,10 +655,10 @@ export function InteractiveHero3D() {
           </button>
 
           <Link
-            href={`/studio?demo=${tileId}`}
-            className="flex shrink-0 items-center gap-1 rounded-lg bg-[#141210] px-3 py-1 font-semibold text-[#FAF8F4] transition-colors hover:bg-[#EB5E28]"
+            href={`/studio?demo=${tileId}&signup=1`}
+            className="flex shrink-0 items-center gap-1 rounded-lg bg-[#EB5E28] px-3 py-1 font-semibold text-white transition-colors hover:bg-[#141210]"
           >
-            Open in Studio <ArrowUpRight className="h-3 w-3" />
+            Open in your workspace <ArrowUpRight className="h-3 w-3" />
           </Link>
         </div>
       </div>

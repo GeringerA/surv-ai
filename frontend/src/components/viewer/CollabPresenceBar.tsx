@@ -41,6 +41,7 @@ export function CollabPresenceBar() {
   const c = useCollabStore(
     useShallow((s) => ({
       currentUser: s.currentUser,
+      hasSignedUp: s.hasSignedUp,
       authMode: s.authMode,
       authError: s.authError,
       authBusy: s.authBusy,
@@ -141,8 +142,12 @@ export function CollabPresenceBar() {
           ) : (
             <Shield className="h-3 w-3" style={{ color: roleMeta.color }} />
           )}
-          <span className="hidden md:inline">{roleMeta.short}</span>
-          <span className="hidden text-zinc-500 xl:inline">· Team</span>
+          <span className="hidden md:inline">
+            {c.hasSignedUp ? c.currentUser.display_name.split(/\s+/)[0] : roleMeta.short}
+          </span>
+          <span className="hidden text-zinc-500 xl:inline">
+            {c.hasSignedUp ? `· ${roleMeta.short}` : "· Team"}
+          </span>
         </button>
       </div>
 

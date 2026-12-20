@@ -12,6 +12,7 @@ import { LassoOverlay } from "@/components/labeling/LassoOverlay";
 import { PillGroup } from "@/components/ui/Mini";
 import { CollabPresenceBar } from "@/components/viewer/CollabPresenceBar";
 import { CollabViewportOverlay } from "@/components/viewer/CollabViewportOverlay";
+import { WorkspaceSignupModal } from "@/components/viewer/WorkspaceSignupModal";
 import { FloatingToolbar } from "@/components/viewer/FloatingToolbar";
 import { InspectHud } from "@/components/viewer/InspectHud";
 import { LimitBoxHud } from "@/components/viewer/LimitBoxHud";
@@ -86,6 +87,16 @@ export default function StudioPage() {
     }))
   );
 
+  const ws = useCollabStore(
+    useShallow((s) => ({
+      workspaceName: s.workspaceName,
+      hasSignedUp: s.hasSignedUp,
+      welcomeBannerText: s.welcomeBannerText,
+      currentUser: s.currentUser,
+      openSignupModal: s.openSignupModal,
+      dismissWelcomeBanner: s.dismissWelcomeBanner,
+    }))
+  );
   const [uploading, setUploading] = useState(false);
   const [uploadUnit, setUploadUnit] = useState<"auto" | SurveyUnit>("auto");
   const [localModalOpen, setLocalModalOpen] = useState(false);
@@ -110,9 +121,24 @@ export default function StudioPage() {
         void l.loadClasses();
         void l.loadAnnotators();
       }
+      if (typeof window !== "undefined") {
+        const signupParam = new URLSearchParams(window.location.search).get("signup");
+        const cs = useCollabStore.getState();
+        if (!cs.hasSignedUp && (signupParam === "1" || signupParam === "signup")) {
+          cs.openSignupModal("signup");
+        } else if (!cs.hasSignedUp && signupParam === "login") {
+          cs.openSignupModal("login");
+        }
+      }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!ws.welcomeBannerText) return;
+    const t = window.setTimeout(() => ws.dismissWelcomeBanner(), 7000);
+    return () => window.clearTimeout(t);
+  }, [ws.welcomeBannerText, ws.dismissWelcomeBanner]);
 
   const pcId = v.activePointCloud?.id;
   useEffect(() => {
@@ -264,7 +290,12 @@ export default function StudioPage() {
             <SurvLogoMark className="h-4 w-auto md:hidden" strokeWidth={11} />
             <span>surv.ai</span>
             <span className="text-[#EB5E28]">/</span>
-            <span className="hidden text-zinc-400 sm:inline">studio</span>
+            <span className="hidden max-w-[160px] truncate text-zinc-300 sm:inline">{ws.workspaceName}</span>
+            {!ws.hasSignedUp && (
+              <span className="hidden rounded-sm border border-[#323238] bg-[#141416] px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wider text-zinc-500 xl:inline">
+                Guest
+              </span>
+            )}
           </Link>
           <select
             value={v.activePointCloud?.id || ""}
@@ -318,6 +349,26 @@ export default function StudioPage() {
             </button>
           </div>
 
+          {staticOnly && (
+            !ws.hasSignedUp ? (
+              <button
+                type="button"
+                onClick={() => ws.openSignupModal("signup")}
+                className="flex shrink-0 items-center gap-1.5 rounded-sm bg-[#EB5E28] px-2.5 py-1 font-mono text-[10px] font-semibold text-white transition-colors hover:bg-[#d9501d]"
+              >
+                <span>Create Workspace</span>
+              </button>
+            ) : (
+              <a
+                href={`mailto:adam@surv.ai?subject=${encodeURIComponent(`Process my scan — ${ws.workspaceName}`)}&body=${encodeURIComponent(`Workspace: ${ws.workspaceName}\nAccount: ${ws.currentUser.email}\nProject type (topo/DTM, property monuments, industrial, site, or corridor):\nSensor / format (LAS/LAZ/E57):\nUnits (ft, US ft, or m):\n`)}`}
+                className="hidden shrink-0 items-center gap-1.5 rounded-sm border border-[#EB5E28]/60 bg-[#EB5E28]/15 px-2.5 py-1 font-mono text-[10px] font-semibold text-[#EB5E28] transition-colors hover:bg-[#EB5E28] hover:text-white sm:flex"
+              >
+                <Upload className="h-3 w-3" />
+                <span>Upload Your Scan</span>
+              </a>
+            )
+          )}
+
           {!staticOnly && (
             <div className="hidden items-center gap-2 md:flex">
               <button
@@ -355,6 +406,31 @@ export default function StudioPage() {
       </div>
 
       <FloatingToolbar />
+
+      {ws.welcomeBannerText && (
+        <div className="z-30 flex flex-wrap items-center justify-between gap-2 border-b border-[#EB5E28]/40 bg-[#EB5E28]/12 px-3 py-1.5 font-mono text-[11px] text-zinc-100">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+            <span>{ws.welcomeBannerText}</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <a
+              href={`mailto:adam@surv.ai?subject=${encodeURIComponent(`Process my scan — ${ws.workspaceName}`)}&body=${encodeURIComponent(`Workspace: ${ws.workspaceName}\nAccount: ${ws.currentUser.email}\n`)}`}
+              className="font-semibold text-[#EB5E28] underline underline-offset-2 hover:text-white"
+            >
+              Upload your own scan
+            </a>
+            <button
+              type="button"
+              onClick={ws.dismissWelcomeBanner}
+              aria-label="Dismiss welcome banner"
+              className="text-zinc-400 hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="relative flex flex-1 overflow-hidden">
         <div className="hidden h-full lg:flex">
@@ -474,6 +550,8 @@ export default function StudioPage() {
           </div>
         </div>
       )}
+
+      <WorkspaceSignupModal />
     </div>
   );
 }

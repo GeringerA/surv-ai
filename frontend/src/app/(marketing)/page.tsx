@@ -95,15 +95,21 @@ export default function LandingPage() {
             <a
               href="/demo/surv-ai-sample-corridor.dxf"
               download
-              className="hidden items-center gap-1.5 rounded-lg border border-[#141210]/25 bg-white px-3 py-1.5 font-mono text-[11px] font-medium text-[#141210] transition-colors hover:border-[#141210] sm:inline-flex"
+              className="hidden items-center gap-1.5 rounded-lg border border-[#141210]/25 bg-white px-3 py-1.5 font-mono text-[11px] font-medium text-[#141210] transition-colors hover:border-[#141210] lg:inline-flex"
             >
               <Download className="h-3.5 w-3.5 text-[#EB5E28]" /> Sample DXF
             </a>
             <Link
-              href="/studio"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#141210] px-3.5 py-1.5 text-xs font-semibold text-[#FAF8F4] transition-colors hover:bg-[#EB5E28]"
+              href="/studio?demo=co_intersection&signup=login"
+              className="hidden items-center rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#141210] transition-colors hover:text-[#EB5E28] sm:inline-flex"
             >
-              Launch Studio <ArrowRight className="h-3.5 w-3.5" />
+              Sign in
+            </Link>
+            <Link
+              href="/studio?demo=co_intersection&signup=1"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#EB5E28] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#141210]"
+            >
+              Start free workspace <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
         </div>
@@ -137,10 +143,10 @@ export default function LandingPage() {
 
             <div className="flex flex-wrap items-center gap-2.5 lg:col-span-5 lg:justify-end">
               <Link
-                href="/studio"
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#141210] px-5 py-3 text-sm font-semibold text-[#FAF8F4] shadow-sm transition-colors hover:bg-[#EB5E28] sm:flex-none"
+                href="/studio?demo=co_intersection&signup=1"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#EB5E28] px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#141210] sm:flex-none"
               >
-                Open the Studio <ArrowRight className="h-4 w-4" />
+                Create free workspace <ArrowRight className="h-4 w-4" />
               </Link>
               <a
                 href="/demo/surv-ai-sample-corridor.dxf"
@@ -183,10 +189,10 @@ export default function LandingPage() {
                   See it on your own data <ArrowRight className="h-4 w-4" />
                 </a>
                 <Link
-                  href="/studio/"
+                  href="/studio?demo=co_intersection&signup=1"
                   className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border-[1.5px] border-[#141210] bg-[#FAF8F4] px-4 py-3 font-mono text-xs font-semibold text-[#141210] transition-colors hover:bg-[#F3EFE7] sm:flex-none"
                 >
-                  Explore test data in Studio
+                  Create free workspace
                 </Link>
               </div>
             </div>
@@ -283,19 +289,19 @@ export default function LandingPage() {
             <div className="rounded-2xl border-[1.5px] border-[#141210] bg-white p-6 shadow-[0_12px_36px_rgba(20,18,16,0.06)] lg:col-span-5">
               <div className="flex items-center justify-between font-mono text-xs">
                 <span className="flex items-center gap-2 font-semibold text-[#141210]">
-                  <Sliders className="h-4 w-4 text-[#EB5E28]" /> Try it in your browser
+                  <Sliders className="h-4 w-4 text-[#EB5E28]" /> Spin up your survey workspace
                 </span>
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
               </div>
               <p className="mt-3 text-sm leading-relaxed text-[#3F3B36]">
-                Open a sample scan, cut sections, snap corners and export DXF or GeoJSON. Works on desktop and phone. Nothing to install.
+                Create a workspace with Google or work email. We preload the Colorado Springs intersection with shaded surfaces, curbs, crosswalks and DXF export so your team can inspect it in your own space.
               </p>
               <div className="mt-5 flex flex-col gap-2.5">
                 <Link
-                  href="/studio?demo=co_intersection"
-                  className="flex items-center justify-between rounded-xl bg-[#141210] px-4 py-3 text-xs font-semibold text-[#FAF8F4] transition-colors hover:bg-[#EB5E28]"
+                  href="/studio?demo=co_intersection&signup=1"
+                  className="flex items-center justify-between rounded-xl bg-[#EB5E28] px-4 py-3 text-xs font-semibold text-white transition-colors hover:bg-[#141210]"
                 >
-                  <span>Signalized intersection</span>
+                  <span>Launch intersection in your workspace</span>
                   <ArrowRight className="h-4 w-4" />
                 </Link>
                 <Link
@@ -351,8 +357,8 @@ export default function LandingPage() {
             >
               See it on your own data
             </a>
-            <Link href="/studio" className="font-semibold text-[#141210] hover:text-[#EB5E28]">
-              Studio
+            <Link href="/studio?demo=co_intersection&signup=1" className="font-semibold text-[#141210] hover:text-[#EB5E28]">
+              Start workspace
             </Link>
             <a href="/demo/surv-ai-sample-corridor.dxf" download className="hover:text-[#141210]">
               Sample DXF
