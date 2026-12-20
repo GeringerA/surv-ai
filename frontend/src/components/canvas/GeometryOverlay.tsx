@@ -30,6 +30,11 @@ const FEATURE_COLORS: Record<string, string> = {
   parking_line: "#cbd5e1",
   sidewalk_edge: "#a78bfa",
   sidewalk_back: "#c4b5fd",
+  asphalt_surface: "#64748b",
+  sidewalk_surface: "#d6cfc3",
+  curb_gutter_surface: "#94a3b8",
+  turf_surface: "#65a30d",
+  landscape_surface: "#a88d6d",
   ada_ramp: "#fbbf24",
   driveway: "#fb923c",
   contour_major: "#ef4444",
@@ -51,6 +56,51 @@ const FEATURE_COLORS: Record<string, string> = {
   overhead_wire: "#f43f5e",
   wire: "#f43f5e",
 };
+
+const STUDIO_FILL_OPACITY: Record<string, number> = {
+  asphalt_surface: 0.18,
+  sidewalk_surface: 0.24,
+  curb_gutter_surface: 0.22,
+  turf_surface: 0.22,
+  landscape_surface: 0.18,
+  ada_ramp: 0.42,
+  crosswalk: 0.62,
+  stop_bar: 0.66,
+  turn_arrow: 0.68,
+  tree_canopy: 0.14,
+};
+
+function FilledPolyMesh({
+  verts,
+  color,
+  opacity,
+  renderOrder = 1,
+}: {
+  verts: Vec3[];
+  color: string;
+  opacity: number;
+  renderOrder?: number;
+}) {
+  const { geom, meanZ } = React.useMemo(() => {
+    if (verts.length < 3) return { geom: null, meanZ: 0 };
+    const shape = new THREE.Shape();
+    shape.moveTo(verts[0][0], verts[0][1]);
+    let zSum = verts[0][2] || 0;
+    for (let i = 1; i < verts.length; i++) {
+      shape.lineTo(verts[i][0], verts[i][1]);
+      zSum += verts[i][2] || 0;
+    }
+    shape.closePath();
+    return { geom: new THREE.ShapeGeometry(shape), meanZ: zSum / verts.length };
+  }, [verts]);
+  useEffect(() => () => { geom?.dispose(); }, [geom]);
+  if (!geom) return null;
+  return (
+    <mesh geometry={geom} position={[0, 0, meanZ]} renderOrder={renderOrder}>
+      <meshBasicMaterial color={color} transparent opacity={opacity} depthWrite={false} side={THREE.DoubleSide} />
+    </mesh>
+  );
+}
 
 const LIGHT_OR_SIGNAL_TYPES = new Set(["streetlight", "lamppost", "traffic_signal"]);
 const VERTICAL_ASSET_TYPES = new Set(["streetlight", "lamppost", "traffic_signal", "traffic_sign", "utility_pole", "fire_hydrant", "bollard"]);
@@ -270,8 +320,17 @@ export function GeometryOverlay({ setOrbitEnabled }: { setOrbitEnabled: (enabled
               })
             : [];
 
+          const fillOp = STUDIO_FILL_OPACITY[ftype];
           return (
             <group key={g.id}>
+              {isPoly && fillOp !== undefined && (
+                <FilledPolyMesh
+                  verts={linePts.slice(0, -1)}
+                  color={baseColor}
+                  opacity={fillOp}
+                  renderOrder={cadXrayMode ? 11 : 1}
+                />
+              )}
               {ghostPts && <Line points={ghostPts} color="#fb7185" lineWidth={1.6} dashed dashSize={0.45} gapSize={0.3} />}
               <Line
                 points={linePts} color={isSel ? "#ffffff" : color}

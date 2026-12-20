@@ -16,10 +16,20 @@ if (typeof window !== "undefined") {
   THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
 }
 
-type LayerToggleKey = "CURBS" | "PAINT" | "LIGHTS" | "UTILITIES";
+type LayerToggleKey = "SURFACES" | "CURBS" | "PAINT" | "LIGHTS" | "UTILITIES";
 type HeroColorMode = "rgb" | "relief";
+type HeroViewMode = "3d" | "sheet";
 
 const FEATURE_COLORS: Record<string, string> = {
+  asphalt_surface: "#64748b",
+  sidewalk_surface: "#d6cfc3",
+  curb_gutter_surface: "#94a3b8",
+  ada_ramp: "#f59e0b",
+  turf_surface: "#65a30d",
+  landscape_surface: "#a88d6d",
+  contour_major: "#d97706",
+  contour_minor: "#a88d6d",
+  tree_canopy: "#22c55e",
   edge_of_pavement: "#f59e0b",
   curb_flowline: "#38bdf8",
   top_of_curb: "#10b981",
@@ -45,6 +55,28 @@ const FEATURE_COLORS: Record<string, string> = {
   wire: "#f43f5e",
 };
 
+const SURFACE_SET = new Set([
+  "asphalt_surface",
+  "sidewalk_surface",
+  "curb_gutter_surface",
+  "ada_ramp",
+  "turf_surface",
+  "landscape_surface",
+  "contour_major",
+  "contour_minor",
+]);
+const FILLED_OPACITY: Record<string, number> = {
+  asphalt_surface: 0.22,
+  sidewalk_surface: 0.28,
+  curb_gutter_surface: 0.26,
+  turf_surface: 0.26,
+  landscape_surface: 0.22,
+  ada_ramp: 0.45,
+  crosswalk: 0.78,
+  stop_bar: 0.80,
+  turn_arrow: 0.82,
+  tree_canopy: 0.16,
+};
 const PAINT_SET = new Set([
   "paint_white_line",
   "paint_yellow_line",
@@ -57,14 +89,50 @@ const PAINT_SET = new Set([
 ]);
 const CURB_SET = new Set(["edge_of_pavement", "curb_flowline", "top_of_curb", "back_of_curb"]);
 const LIGHT_POLE_SET = new Set(["streetlight", "lamppost", "traffic_signal", "utility_pole"]);
-const UTIL_SIGN_SET = new Set(["traffic_sign", "fire_hydrant", "bollard", "manhole", "storm_inlet", "overhead_wire", "wire"]);
+const UTIL_SIGN_SET = new Set(["traffic_sign", "fire_hydrant", "bollard", "manhole", "storm_inlet", "overhead_wire", "wire", "tree_canopy"]);
 
 function featureGroup(ftype: string): LayerToggleKey | null {
+  if (SURFACE_SET.has(ftype)) return "SURFACES";
   if (CURB_SET.has(ftype)) return "CURBS";
   if (PAINT_SET.has(ftype)) return "PAINT";
   if (LIGHT_POLE_SET.has(ftype)) return "LIGHTS";
   if (UTIL_SIGN_SET.has(ftype)) return "UTILITIES";
   return null;
+}
+
+function FilledPolygon3D({
+  verts,
+  color,
+  opacity,
+  zOffset = 0,
+  renderOrder = 4,
+}: {
+  verts: number[][];
+  color: string;
+  opacity: number;
+  zOffset?: number;
+  renderOrder?: number;
+}) {
+  const { geom, meanZ } = useMemo(() => {
+    if (verts.length < 3) return { geom: null, meanZ: 0 };
+    const shape = new THREE.Shape();
+    shape.moveTo(verts[0][0], verts[0][1]);
+    let zSum = verts[0][2] || 0;
+    for (let i = 1; i < verts.length; i++) {
+      shape.lineTo(verts[i][0], verts[i][1]);
+      zSum += verts[i][2] || 0;
+    }
+    shape.closePath();
+    return { geom: new THREE.ShapeGeometry(shape), meanZ: zSum / verts.length };
+  }, [verts]);
+
+  useEffect(() => () => { geom?.dispose(); }, [geom]);
+  if (!geom) return null;
+  return (
+    <mesh geometry={geom} position={[0, 0, meanZ + zOffset]} renderOrder={renderOrder}>
+      <meshBasicMaterial color={color} transparent opacity={opacity} depthWrite={false} side={THREE.DoubleSide} />
+    </mesh>
+  );
 }
 
 class WebGLErrorBoundary extends Component<{ fallback: React.ReactNode; children: React.ReactNode }, { err: boolean }> {
@@ -341,7 +409,11 @@ function HeroScene({
         const verts = g.geometry.vertices!;
         const isPoly = g.annotation_type === "polygon";
         const color = FEATURE_COLORS[ftype] || "#10b981";
-        const liftZ = PAINT_SET.has(ftype) || ftype === "manhole" ? 0.025 : 0.0;
+        const isContour = ftype === "contour_major" || ftype === "contour_minor";
+        const isSurfaceFill = ftype in FILLED_OPACITY;
+        const fillOpacity = FILLED_OPACITY[ftype] ?? 0;
+        const isMarkingFill = ftype === "crosswalk" || ftype === "stop_bar" || ftype === "turn_arrow";
+        const liftZ = PAINT_SET.has(ftype) || ftype === "manhole" ? 0.045 : isSurfaceFill ? 0.015 : 0.0;
         const pts: [number, number, number][] = (isPoly ? [...verts, verts[0]] : verts).map((v) => [
           v[0],
           v[1],
@@ -354,12 +426,24 @@ function HeroScene({
 
         return (
           <group key={g.id}>
+            {isPoly && isSurfaceFill && (
+              <FilledPolygon3D
+                verts={verts}
+                color={color}
+                opacity={fillOpacity}
+                zOffset={isMarkingFill ? 0.04 : 0.01}
+                renderOrder={isMarkingFill ? 7 : 3}
+              />
+            )}
             <Line
               points={pts}
               color={color}
-              lineWidth={isVertical ? 3.0 : PAINT_SET.has(ftype) ? 2.4 : 2.75}
-              depthTest={false}
-              renderOrder={10}
+              lineWidth={isVertical ? 3.0 : isContour ? 1.15 : SURFACE_SET.has(ftype) ? 1.0 : PAINT_SET.has(ftype) ? 2.1 : 2.6}
+              dashed={ftype === "contour_minor"}
+              dashSize={0.5}
+              gapSize={0.3}
+              depthTest={SURFACE_SET.has(ftype) && !isMarkingFill}
+              renderOrder={isContour ? 5 : isMarkingFill ? 8 : SURFACE_SET.has(ftype) ? 4 : 10}
             />
             {isVertical && basePt && (
               <mesh position={[basePt[0], basePt[1], basePt[2] + 0.03]} renderOrder={11}>
@@ -431,6 +515,7 @@ function HeroScene({
 
 export function InteractiveHero3D() {
   const [tileId, setTileId] = useState<DemoTileId>("co_intersection");
+  const [viewMode, setViewMode] = useState<HeroViewMode>("3d");
   const [unit, setUnit] = useState<SurveyUnit>(DEFAULT_SURVEY_UNIT);
   const [bundle, setBundle] = useState<LoadedDemoBundle | null>(null);
   const [colorMode, setColorMode] = useState<HeroColorMode>("rgb");
@@ -438,6 +523,7 @@ export function InteractiveHero3D() {
   const [hoverPt, setHoverPt] = useState<[number, number, number] | null>(null);
   const [webglSupported, setWebglSupported] = useState(true);
   const [layers, setLayers] = useState<Record<LayerToggleKey, boolean>>({
+    SURFACES: true,
     CURBS: true,
     PAINT: true,
     LIGHTS: true,
@@ -488,7 +574,10 @@ export function InteractiveHero3D() {
               <button
                 key={tid}
                 type="button"
-                onClick={() => setTileId(tid)}
+                onClick={() => {
+                  setTileId(tid);
+                  if (tid !== "co_intersection") setViewMode("3d");
+                }}
                 className={`shrink-0 rounded-md px-2.5 py-1 text-[10px] font-semibold transition-colors ${
                   tileId === tid ? "bg-[#141210] text-[#FAF8F4]" : "text-[#6D665E] hover:text-[#141210]"
                 }`}
@@ -500,6 +589,26 @@ export function InteractiveHero3D() {
         </div>
 
         <div className="no-scrollbar flex max-w-full items-center gap-1.5 overflow-x-auto font-mono text-[10px]">
+          {tileId === "co_intersection" && (
+            <div className="flex shrink-0 rounded-lg border border-[#DCD6CC] bg-[#F3EFE7] p-0.5">
+              {([
+                ["3d", "3D View"],
+                ["sheet", "2D Topo Sheet"],
+              ] as const).map(([vm, vlbl]) => (
+                <button
+                  key={vm}
+                  type="button"
+                  onClick={() => setViewMode(vm)}
+                  className={`rounded-md px-2 py-1 font-semibold transition-colors ${
+                    viewMode === vm ? "bg-[#141210] text-[#FAF8F4]" : "text-[#6D665E] hover:text-[#141210]"
+                  }`}
+                >
+                  {vlbl}
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="flex shrink-0 rounded-lg border border-[#DCD6CC] bg-[#F3EFE7] p-0.5" title="Display units: ft -> US ft -> m">
             {SURVEY_UNIT_ORDER.map((u) => (
               <button
@@ -554,7 +663,25 @@ export function InteractiveHero3D() {
         </div>
       </div>
 
-      {/* Dense Solid 3D Canvas */}
+      {/* Dense Solid 3D Canvas OR 2D Shaded Topo Survey Sheet */}
+      {viewMode === "sheet" && tileId === "co_intersection" ? (
+        <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-[#FAF8F4] p-2 sm:p-4">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/demo/co_intersection_topo_sheet.jpg"
+            alt="Existing conditions topographic and planimetric survey sheet for the Colorado Springs signalized intersection"
+            className="h-full w-full rounded-lg border border-[#DCD6CC] object-contain"
+          />
+          <a
+            href="/demo/co_intersection_topo_sheet.jpg"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="absolute right-4 bottom-4 flex items-center gap-1 rounded-lg border border-[#141210] bg-[#FAF8F4]/95 px-3 py-1.5 font-mono text-[10px] font-semibold text-[#141210] shadow-sm transition-colors hover:bg-[#EB5E28] hover:border-[#EB5E28] hover:text-white"
+          >
+            Open Full Sheet <ArrowUpRight className="h-3 w-3" />
+          </a>
+        </div>
+      ) : (
       <div className="relative flex-1 bg-[#0B0E13]" style={{ touchAction: "none" }} onContextMenu={(e) => e.preventDefault()}>
         {!webglSupported ? (
           fallbackView
@@ -597,12 +724,14 @@ export function InteractiveHero3D() {
           </div>
         </div>
       </div>
+      )}
 
       {/* Bottom CAD Layer Bar */}
       <div className="z-20 flex items-center justify-between gap-2 border-t border-[#DCD6CC] bg-[#FAF8F4] px-3 py-2 font-mono text-[10px] sm:px-4">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-1 shrink-0 font-semibold text-[#6D665E]">Layers</span>
           {([
+            ["SURFACES", "Surfaces & contours", "#d97706"],
             ["CURBS", "Curbs", "#10b981"],
             ["PAINT", "Striping & crosswalks", "#eab308"],
             ["LIGHTS", "Lights & poles", "#EB5E28"],
